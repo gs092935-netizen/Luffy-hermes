@@ -47,3 +47,4 @@
 {"ts": "2026-12-15 23:45 IST", "chat_id": "7802477160", "role": "user[uncensored2]", "text": "Hii"}
 {"ts": "2026-12-15 23:45 IST", "chat_id": "7802477160", "role": "assistant[uncensored2]", "text": "Uncensored 2 `CUSTOM2_API_URL` unset. Use `/setcustom2 <url> <model>`."}
 {"ts": "2026-12-15 23:45 IST", "chat_id": "7802477160", "role": "user[censored]", "text": "Tu check karle khudss"}
+{"ts": "2026-12-15 23:45 IST", "chat_id": "7802477160", "role": "assistant[censored]", "text": "Bhai, Google Sheets connected hai lekin mere paas \"list all sheets\" ka direct tool nahi hai jo khud se \"Master tracker\" dhoond sake.\n\n**Mujhe Google Sheets ka link ya exact sheet ka naam chahiye.** Link paste kar de chat mein, main wahin se leads nikal kar follow-up bhej dunga."}
