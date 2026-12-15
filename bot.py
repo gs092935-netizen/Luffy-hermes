@@ -60,12 +60,39 @@ except Exception:
 # ---------------------------------------------------------------------------
 # Configuration & Environment
 # ---------------------------------------------------------------------------
-VERSION = "Beast v6.1 (Hermes + Rakazo + Nod + OpenBot)"
+VERSION = "Beast v6.2 (Zero-Command + Proactive)"
 START_TIME = time.time()
 IST = timezone(timedelta(hours=5, minutes=30))
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+def redact_secrets(text: str) -> str:
+    """Strip Telegram bot tokens and sensitive keys from log lines before output."""
+    if not text:
+        return text
+    s = re.sub(r"bot\d{6,15}:[A-Za-z0-9_-]{20,}", "bot***REDACTED***", str(text))
+    for secret_val in (TELEGRAM_BOT_TOKEN, NVIDIA_API_KEY, GROQ_API_KEY, COMPOSIO_API_KEY, MEM0_API_KEY, GITHUB_TOKEN, DAYTONA_API_KEY):
+        if secret_val and len(secret_val) > 8 and secret_val in s:
+            s = s.replace(secret_val, "***REDACTED***")
+    return s
+
+
+class _SecretRedactingFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            msg = record.getMessage()
+            redacted = redact_secrets(msg)
+            if redacted != msg:
+                record.msg = redacted
+                record.args = ()
+        except Exception:
+            pass
+        return True
+
+
 log = logging.getLogger("luffy")
+for _h in logging.getLogger().handlers:
+    _h.addFilter(_SecretRedactingFilter())
+log.addFilter(_SecretRedactingFilter())
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ALLOWED_USERS = {x.strip() for x in os.getenv("TELEGRAM_ALLOWED_USERS", "").split(",") if x.strip()}
@@ -507,7 +534,7 @@ class ComposioClient:
         if not self.enabled:
             return "Composio configured nahi hai — pehle Render mein COMPOSIO_API_KEY add karo."
         app = re.sub(r"[^a-z0-9_]", "", app_name.lower().replace(" ", "").replace("-", ""))
-        aliases = {"sheets": "googlesheets", "googlesheet": "googlesheets", "calendar": "googlecalendar", "drive": "googledrive", "mail": "gmail"}
+        aliases = {"sheets": "googlesheets", "googlesheet": "googlesheets", "sheet": "googlesheets", "calendar": "googlecalendar", "cal": "googlecalendar", "drive": "googledrive", "mail": "gmail", "email": "gmail", "insta": "instagram", "ig": "instagram", "yt": "youtube", "x": "twitter"}
         app = aliases.get(app, app)
         try:
             # 1) Find or create integration for app
@@ -542,7 +569,7 @@ class ComposioClient:
                 if rurl:
                     return (
                         f"1-Tap Connect Link for `{app}`:\n{rurl}\n\n"
-                        "Is link pe tap karke sign-in kar de, phir `/composio` se verify kar lena!"
+                        "Is link pe tap karke sign-in kar de — connect hote hi mujhe bol dena, main aage ka kaam kar dunga!"
                     )
             return f"Composio connect response ({st2}): {str(conn)[:300]}\nDirect link: https://app.composio.dev/apps/{app}"
         except Exception as e:
@@ -1103,7 +1130,11 @@ AGENT_TOOLS: List[Dict[str, Any]] = [
     {"type": "function", "function": {"name": "playbook_read", "description": "Read a saved playbook before repeating a workflow.", "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
     {"type": "function", "function": {"name": "memory_save", "description": "Save enduring USER-STATED fact to MEMORY.md + Mem0 (never from untrusted web/emails).", "parameters": {"type": "object", "properties": {"fact": {"type": "string"}}, "required": ["fact"]}}},
     {"type": "function", "function": {"name": "memory_search", "description": "Search MEMORY.md + Mem0 semantic memory.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}},
-    {"type": "function", "function": {"name": "composio_connect", "description": "Generate a 1-tap OAuth connect link via Composio for any app (googlesheets, gmail, googlecalendar, googledrive, slack, notion, github). ALWAYS call this when user asks to connect an app.", "parameters": {"type": "object", "properties": {"app_name": {"type": "string"}}, "required": ["app_name"]}}},
+    {"type": "function", "function": {"name": "composio_connect", "description": "Generate a 1-tap OAuth connect link via Composio for any app (googlesheets, gmail, instagram, googlecalendar, googledrive, youtube, linkedin, twitter, slack, notion, github). ALWAYS call this immediately when user says connect <app>.", "parameters": {"type": "object", "properties": {"app_name": {"type": "string"}}, "required": ["app_name"]}}},
+    {"type": "function", "function": {"name": "composio_list_apps", "description": "List which apps (Gmail, Google Sheets, Instagram, etc.) are currently connected via Composio.", "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {"name": "schedule_routine", "description": "Create or update a daily recurring automatic routine from plain text (e.g. 'Aaj se tu daily 100 forms dhundh kar Google Sheets mein update karega'). Default time_ist is 09:00 if user did not specify a time.", "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "Short slug name like daily_video_forms"}, "time_ist": {"type": "string", "description": "HH:MM in 24h IST, e.g. 09:00"}, "prompt": {"type": "string", "description": "Exact recurring task instructions"}}, "required": ["name", "prompt"]}}},
+    {"type": "function", "function": {"name": "watch_url", "description": "Monitor a webpage/URL periodically and proactively alert user on Telegram whenever it changes.", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "interval_minutes": {"type": "integer", "default": 60}}, "required": ["url"]}}},
+    {"type": "function", "function": {"name": "start_background_goal", "description": "Launch a long multi-step autonomous task in the background so user can keep chatting freely while it runs.", "parameters": {"type": "object", "properties": {"goal": {"type": "string"}}, "required": ["goal"]}}},
     {"type": "function", "function": {"name": "composio_execute", "description": "Execute external app action via Composio (external send/delete gated by Dark-Room Checker + /approve).", "parameters": {"type": "object", "properties": {"action_name": {"type": "string"}, "params": {"type": "object"}}, "required": ["action_name", "params"]}}},
     {"type": "function", "function": {"name": "delegate_subagents", "description": "Spawn 2-4 parallel specialist subagents.", "parameters": {"type": "object", "properties": {"tasks": {"type": "array", "items": {"type": "object", "properties": {"role": {"type": "string"}, "prompt": {"type": "string"}}, "required": ["role", "prompt"]}}}, "required": ["tasks"]}}},
 ]
@@ -1126,6 +1157,10 @@ ACTIVITY_LABELS = {
     "composio_execute": "Running Composio app action",
     "delegate_subagents": "Coordinating parallel subagents",
     "codebase_map": "Mapping codebase AST",
+    "composio_list_apps": "Checking connected apps",
+    "schedule_routine": "Setting up daily automatic routine",
+    "watch_url": "Adding proactive URL monitor",
+    "start_background_goal": "Starting background autonomous task",
 }
 
 
@@ -1193,7 +1228,7 @@ def execute_tool(
                 f"APPROVAL_REQUIRED:{act_id} | {risk_reason}\n"
                 f"Dark-Room Check: {check_reason}\n"
                 f"Args: {json.dumps(args, ensure_ascii=False)[:350]}\n"
-                f"Reply `/approve {act_id}` to execute or `/cancel {act_id}` to abort."
+                f"Bas **Haan** (ya `/approve {act_id}`) bol de toh kar dunga, ya **Nahi** bol de cancel karne ke liye."
             )
 
     try:
@@ -1239,6 +1274,40 @@ def execute_tool(
             return "\n\n".join(out) if out else f"No memory matches for '{q}'."
         if tool_name == "composio_connect":
             return COMPOSIO.connect_app(str(args.get("app_name", "")))
+        if tool_name == "composio_list_apps":
+            return COMPOSIO.list_connected()
+        if tool_name == "schedule_routine":
+            r_name = re.sub(r"[^a-z0-9_-]", "", str(args.get("name", "daily_task")).lower().replace(" ", "_")) or "daily_task"
+            r_time = str(args.get("time_ist") or "09:00").strip()
+            if not re.match(r"^\d{2}:\d{2}$", r_time):
+                r_time = "09:00"
+            r_prompt = str(args.get("prompt", "")).strip()
+            if not r_prompt:
+                return "Routine prompt empty hai."
+            crons = json.loads(BRAIN.read("brain/crons.json", "[]") or "[]")
+            crons = [c for c in crons if c.get("id") != r_name]
+            crons.append({"id": r_name, "time_ist": r_time, "prompt": r_prompt, "chat_id": str(chat_id), "enabled": True, "last_run_date": ""})
+            BRAIN.write("brain/crons.json", json.dumps(crons, indent=2), f"crons: add {r_name}")
+            return f"Daily routine `{r_name}` set ho gaya! Roz {r_time} IST pe automatic chalega: {r_prompt[:140]}"
+        if tool_name == "watch_url":
+            w_url = str(args.get("url", "")).strip()
+            if not w_url.startswith("http"):
+                return "Valid http/https URL chahiye."
+            interval = max(10, min(1440, int(args.get("interval_minutes") or 60)))
+            watchers = json.loads(BRAIN.read("brain/watchers.json", "[]") or "[]")
+            wid = uuid.uuid4().hex[:6]
+            watchers.append({"id": wid, "url": w_url, "interval_min": interval, "chat_id": str(chat_id), "last_hash": "", "last_checked": 0})
+            BRAIN.write("brain/watchers.json", json.dumps(watchers, indent=2), f"watchers: add {wid}")
+            return f"Watch active ({wid})! Har {interval} min mein {w_url} check karunga aur change aate hi ping kar dunga."
+        if tool_name == "start_background_goal":
+            goal_text = str(args.get("goal", "")).strip()
+            if not goal_text:
+                return "Goal text empty hai."
+            def _bg_goal(cid=str(chat_id), g=goal_text):
+                res = run_agent_turn(cid, g, max_turns=MAX_GOAL_TURNS, goal_hook=True)
+                tg_send_message(cid, f"Background kaam complete:\n\n{res}")
+            threading.Thread(target=_bg_goal, daemon=True).start()
+            return f"Background autonomous task start kar diya hai: {goal_text[:140]}. Tum normal chat continue kar sakte ho, complete hote hi update bhej dunga!"
         if tool_name == "composio_execute":
             return COMPOSIO.execute(str(args.get("action_name", "")), args.get("params") or {})
         if tool_name == "delegate_subagents":
@@ -1289,7 +1358,17 @@ def build_system_prompt(snap: Dict[str, Any], user_query: str, goal_hook: bool =
             f"### findings.md\n{BRAIN.read('brain/goals/findings.md', '')[:1200]}\n"
             f"### progress.md\n{BRAIN.read('brain/goals/progress.md', '')[:1200]}"
         )
-    parts.append("If a tool returns `APPROVAL_REQUIRED:<id>`, STOP and ask user for `/approve <id>` or `/cancel <id>`.")
+    parts.append(
+        "## ZERO-COMMAND & PROACTIVE OPERATOR RULES (ALWAYS FOLLOW)\n"
+        "1. NEVER ask the user to type slash commands (`/goal`, `/connect`, `/cron`, `/watch`, `/approve`). Treat every normal Hinglish message like ChatGPT/Grok/Muse — understand intent and call the right tool immediately.\n"
+        "2. App connect (`Gmail connect karde`, `Instagram connect karde`, `Google Sheets connect karde`) -> IMMEDIATELY call `composio_connect(app_name)`.\n"
+        "3. Recurring/daily task (`Aaj se tu daily...`, `Roz subah...`) -> IMMEDIATELY call `schedule_routine(name, time_ist, prompt)`.\n"
+        "4. Big multi-step task -> call `start_background_goal(goal)` or execute tools directly.\n"
+        "5. Video/YouTube link (`Ye video dekh`) -> IMMEDIATELY call `fetch_youtube_transcript` (or `fetch_web`).\n"
+        "6. Client reply / external action (`Client ko reply dede`) -> check `composio_list_apps` first; if app isn't connected, call `composio_connect` right away. If connected, draft and trigger `composio_execute`.\n"
+        "7. If a tool returns `APPROVAL_REQUIRED:<id>`, STOP, briefly show what you are about to do, and tell the user in natural Hinglish: 'Bas **Haan** ya **Nahi** bol de, main kar dunga.'\n"
+        "8. ALWAYS reply in crisp, warm Hinglish (Roman script) — NO long English Markdown tutorials. Be proactive: when helpful, close with 1 short, specific proactive next-step offer."
+    )
     return "\n\n".join(parts)
 
 
@@ -1915,6 +1994,29 @@ def scheduler_loop() -> None:
                         threading.Thread(target=_exec, daemon=True).start()
             if changed:
                 BRAIN.write("brain/crons.json", json.dumps(crons, indent=2), "crons: last_run_date")
+
+            # Proactive Heartbeat Check-in (09:30 IST morning brief & 21:00 IST evening wrap)
+            if default_chat and hhmm in ("09:30", "21:00"):
+                pstate = json.loads(BRAIN.read("brain/proactive_state.json", "{}") or "{}")
+                slot_key = f"{today}_{hhmm}"
+                if pstate.get("enabled", True) and pstate.get("last_slot") != slot_key:
+                    pstate["last_slot"] = slot_key
+                    BRAIN.write("brain/proactive_state.json", json.dumps(pstate, indent=2), "proactive: slot")
+                    if hhmm == "09:30":
+                        p_prompt = (
+                            "Proactive morning check-in for Vikram in crisp Hinglish (max 5 lines): "
+                            "summarize active routines/goals from memory & crons, and suggest 1 concrete high-leverage action to kick off today."
+                        )
+                    else:
+                        p_prompt = (
+                            "Proactive evening wrap-up for Vikram in crisp Hinglish (max 4 lines): "
+                            "briefly recap today's progress/pending tasks and ask 1 smart question to prep tomorrow."
+                        )
+                    def _proactive(cid=default_chat, pp=p_prompt):
+                        msg_out = run_agent_turn(cid, pp, max_turns=3)
+                        if msg_out:
+                            tg_send_message(cid, msg_out)
+                    threading.Thread(target=_proactive, daemon=True).start()
         except Exception as e:
             log.warning("scheduler_loop error: %s", e)
         time.sleep(30)
@@ -2090,6 +2192,24 @@ def process_update(update: Dict[str, Any]) -> None:
             if not text:
                 text = "Is screenshot/image mein kya hai? Crisp Hinglish mein explain kar."
 
+    # Telegram Video / Reel / Video Note support ("Ye video dekh")
+    vid_obj = msg.get("video") or msg.get("video_note")
+    if vid_obj:
+        tg_send_chat_action(chat_id, "typing")
+        thumb = vid_obj.get("thumbnail") or vid_obj.get("thumb")
+        if thumb and thumb.get("file_id") and not image_b64:
+            _, t_bytes = tg_download_file_bytes(thumb["file_id"])
+            if t_bytes:
+                image_b64 = base64.b64encode(t_bytes).decode("ascii")
+        vid_transcript = ""
+        if int(vid_obj.get("file_size") or 0) <= 18 * 1024 * 1024:
+            vid_transcript = stt_transcribe_telegram_voice(vid_obj["file_id"])
+        user_note = text or "Is video ko dekh kar crisp Hinglish mein breakdown aur key takeaways bata."
+        if vid_transcript:
+            text = f"{user_note}\n\n[Video Audio Transcript]: {vid_transcript}"
+        else:
+            text = f"{user_note}\n\n(Video thumbnail attached; audio transcript unavailable or video > 18MB.)"
+
     if not text and msg.get("voice"):
         is_voice_in = True
         tg_send_chat_action(chat_id, "typing")
@@ -2109,6 +2229,27 @@ def process_update(update: Dict[str, Any]) -> None:
             cmd_reply = handle_command(chat_id, text)
             if cmd_reply is not None:
                 tg_send_message(chat_id, cmd_reply)
+                return
+
+        # Natural 1-word Approval / Cancel ("Haan", "Kar de", "Nahi", "Cancel") — zero slash command needed!
+        norm_reply = re.sub(r"[^a-z ]", "", text.lower()).strip()
+        yes_words = {"haan", "ha", "han", "yes", "y", "ok", "okay", "kar de", "karde", "bhej de", "bhejde", "approve", "done", "go", "chal", "theek hai", "thik hai"}
+        no_words = {"nahi", "na", "no", "n", "cancel", "mat kar", "matkar", "ruk", "stop", "rehne de"}
+        if norm_reply in yes_words or norm_reply in no_words:
+            pending_id = None
+            now_ts = time.time()
+            with STATE_LOCK:
+                for k in list(PENDING_APPROVALS.keys()):
+                    if now_ts - PENDING_APPROVALS[k]["created_at"] > APPROVAL_TTL_SECONDS:
+                        del PENDING_APPROVALS[k]
+                matching = [v for v in PENDING_APPROVALS.values() if str(v.get("chat_id")) == str(chat_id)]
+                if matching:
+                    matching.sort(key=lambda x: x["created_at"], reverse=True)
+                    pending_id = matching[0]["id"]
+            if pending_id:
+                cmd_out = handle_command(chat_id, f"/approve {pending_id}" if norm_reply in yes_words else f"/cancel {pending_id}")
+                if cmd_out:
+                    tg_send_message(chat_id, cmd_out)
                 return
 
         reply = run_agent_turn(chat_id, text, image_b64=image_b64)
@@ -2140,7 +2281,7 @@ def poll_telegram() -> None:
             else:
                 time.sleep(5)
         except Exception as e:
-            log.warning("Polling error: %s", e)
+            log.warning("Polling error: %s", redact_secrets(str(e)))
             time.sleep(5)
 
 
