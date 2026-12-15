@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Hii",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 23:45 IST",
-    "started_ts": 1797358530.353694
+    "started_ts": 1797358530.353694,
+    "finished_at": "2026-12-15 23:45 IST"
   },
   "aecd7": {
     "id": "aecd7",
@@ -16,10 +17,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Tu check karle khudss",
-    "status": "RUNNING",
-    "activity": "Running Composio app action",
+    "status": "DONE",
+    "activity": "Checking connected apps -> Running Composio app action -> Running Composio app action -> Running Composio app action",
     "started_at": "2026-12-15 23:45 IST",
-    "started_ts": 1797358518.3538532
+    "started_ts": 1797358518.3538532,
+    "finished_at": "2026-12-15 23:45 IST"
   },
   "cdcb5": {
     "id": "cdcb5",
