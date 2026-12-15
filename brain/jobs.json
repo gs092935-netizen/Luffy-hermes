@@ -1,4 +1,15 @@
 {
+  "0b06a": {
+    "id": "0b06a",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Gmail connect karde",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:06 IST",
+    "started_ts": 1797356201.776041
+  },
   "75be6": {
     "id": "75be6",
     "chat_id": "7802477160",
