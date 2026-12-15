@@ -1,4 +1,15 @@
 {
+  "a62e4": {
+    "id": "a62e4",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Kya hua",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:20 IST",
+    "started_ts": 1797357059.3328104
+  },
   "f9137": {
     "id": "f9137",
     "chat_id": "7802477160",
