@@ -1,0 +1,1 @@
+Strip all AI tells: NO em-dashes, NO 'delve/tapestry/leverage/holistic', NO fluff intros/outros. Write like a sharp human.
