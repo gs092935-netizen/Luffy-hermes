@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Kya hua",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 23:20 IST",
-    "started_ts": 1797357059.3328104
+    "started_ts": 1797357059.3328104,
+    "finished_at": "2026-12-15 23:21 IST"
   },
   "f9137": {
     "id": "f9137",
