@@ -1,4 +1,15 @@
 {
+  "6702f": {
+    "id": "6702f",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Google sheets me",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:41 IST",
+    "started_ts": 1797358274.7617288
+  },
   "4f67c": {
     "id": "4f67c",
     "chat_id": "7802477160",
@@ -276,17 +287,5 @@
     "started_at": "2026-12-15 23:15 IST",
     "started_ts": 1797356707.7998743,
     "finished_at": "2026-12-15 23:16 IST"
-  },
-  "6d280": {
-    "id": "6d280",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Bhai sun",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-15 23:14 IST",
-    "started_ts": 1797356646.2005692,
-    "finished_at": "2026-12-15 23:14 IST"
   }
 }
