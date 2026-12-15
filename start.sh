@@ -14,7 +14,7 @@ EOF
 
 cat > /opt/data/config.yaml <<EOF
 model:
-  default: deepseek-ai/deepseek-v4.1-flash
+  default: nvidia/nemotron-3.5-super-vl-120b-a12b
   provider: custom
   base_url: https://integrate.api.nvidia.com/v1
 terminal:
