@@ -10,4 +10,4 @@
 {"ts": "2026-12-15 21:55 IST", "chat_id": "7802477160", "role": "assistant[censored]", "text": "Bhai, bol, kya kaam hai? 🙌  \n\n(Next step: bata de, koi task ya query hai jo main handle karun.)"}
 {"ts": "2026-12-15 21:55 IST", "chat_id": "7802477160", "role": "user[censored]", "text": "Gmail connect karde mera tu"}
 {"ts": "2026-12-15 21:55 IST", "chat_id": "7802477160", "role": "assistant[censored]", "text": "Bhai, Gmail connect karne ke liye ye link khol:\n\n**https://app.composio.dev/apps/gmail**\n\nWahan “Connect” dabaa de, fir confirm kar dena.  \n\n(Next step: Connect ho gaya to bata, phir main email bhejne ya reply dene ka kaam kar dunga.)"}
-{"ts": "2026-12-15 22:56 IST", "chat_id": "7802477160", "role": "user[censored]", "text": "Connect gmail"}
+{"ts": "2026-12-15 22:56 IST", "chat_id": "7802477160", "role": "assistant[censored]", "text": "Gmail connect karne ke liye Composio dashboard pe “Auth Configs” → `gmail` ko enable karna padega. Wahan se sahi API key set kar dena, phir dobara “Connect gmail” bol dena – main turant connect kar dunga.  \n\nKoi aur app ya kaam hai jo abhi set‑up karna hai? 🚀"}
