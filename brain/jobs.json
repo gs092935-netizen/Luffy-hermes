@@ -38,10 +38,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Bhai sun",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 23:34 IST",
-    "started_ts": 1797357881.2298908
+    "started_ts": 1797357881.2298908,
+    "finished_at": "2026-12-15 23:35 IST"
   },
   "b5787": {
     "id": "b5787",
