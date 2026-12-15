@@ -1,14 +1,26 @@
 {
+  "00df8": {
+    "id": "00df8",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Composio ke through kar sheets connect",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 18:39 IST",
+    "started_ts": 1797340191.1834311
+  },
   "4f595": {
     "id": "4f595",
     "chat_id": "7802477160",
     "mode": "censored",
     "profile": "default",
     "prompt": "Connect my google sheets",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 18:38 IST",
-    "started_ts": 1797340135.4995518
+    "started_ts": 1797340135.4995518,
+    "finished_at": "2026-12-15 18:38 IST"
   },
   "bf002": {
     "id": "bf002",
