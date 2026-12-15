@@ -1,4 +1,15 @@
 {
+  "26081": {
+    "id": "26081",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Kitne follow up kiye abhi tak",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 02:45 IST",
+    "started_ts": 1797369311.9432364
+  },
   "71f9f": {
     "id": "71f9f",
     "chat_id": "7802477160",
@@ -275,18 +286,6 @@
     "activity": "Completed",
     "started_at": "2026-12-15 23:21 IST",
     "started_ts": 1797357091.4388907,
-    "finished_at": "2026-12-15 23:21 IST"
-  },
-  "0a37e": {
-    "id": "0a37e",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Hyy",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-15 23:21 IST",
-    "started_ts": 1797357069.0508955,
     "finished_at": "2026-12-15 23:21 IST"
   }
 }
