@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Bhai sun gmail connect karde",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Generating Composio OAuth connect link",
     "started_at": "2026-12-15 23:27 IST",
-    "started_ts": 1797357435.1528807
+    "started_ts": 1797357435.1528807,
+    "finished_at": "2026-12-15 23:27 IST"
   },
   "5cc8a": {
     "id": "5cc8a",
