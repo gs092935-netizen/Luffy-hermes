@@ -6,6 +6,8 @@ import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+from daytona import Daytona, DaytonaConfig
+
 TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 ALLOWED = {
     x.strip()
@@ -14,6 +16,7 @@ ALLOWED = {
 }
 NVIDIA_KEY = os.environ.get("NVIDIA_API_KEY", "").strip()
 GROQ_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+DAYTONA_KEY = os.environ.get("DAYTONA_API_KEY", "").strip()
 PORT = int(os.environ.get("PORT", "10000"))
 
 PROVIDERS = {
@@ -29,16 +32,55 @@ PROVIDERS = {
     },
 }
 
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "run_shell",
+            "description": "Run a bash/Linux shell command on your Daytona cloud computer.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "description": "Shell command to run"}
+                },
+                "required": ["command"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_python",
+            "description": "Run Python code on your Daytona cloud computer.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "code": {"type": "string", "description": "Python code to execute"}
+                },
+                "required": ["code"],
+            },
+        },
+    },
+]
+
 SYSTEM_PROMPT = (
-    "You are Luffy, a sharp, helpful personal AI assistant. "
-    "Reply in clear Hinglish (Roman script) when the user speaks Hindi/Hinglish, "
-    "and keep answers direct and practical."
+    "You are Luffy, a 24x7 personal AI agent running on Render with a real Daytona Linux cloud computer. "
+    "You HAVE a cloud computer accessible via `run_shell` and `run_python` tools. "
+    "Whenever the user asks to run commands, write/run code, check system specs, scrape web data, or automate tasks, "
+    "use your tools instead of saying you don't have a computer. "
+    "Reply in crisp Hinglish (Roman script) when the user speaks Hindi/Hinglish."
 )
 
 USER_MODE = {}
 CUSTOM_CFG = {}
 HISTORY = {}
 START_TIME = time.time()
+
+SANDBOX_LOCK = threading.Lock()
+DAYTONA_CLIENT = None
+ACTIVE_SANDBOX = None
+LAST_SANDBOX_USE = 0
+IDLE_SECONDS = 600  # 10 min idle -> auto delete to save credits
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -55,11 +97,59 @@ class HealthHandler(BaseHTTPRequestHandler):
 def start_health_server():
     server = HTTPServer(("0.0.0.0", PORT), HealthHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(f"Health server running on port {PORT}", flush=True)
+
+
+def get_sandbox():
+    global DAYTONA_CLIENT, ACTIVE_SANDBOX, LAST_SANDBOX_USE
+    if not DAYTONA_KEY:
+        raise RuntimeError("DAYTONA_API_KEY Render Environment me set nahi hai!")
+    with SANDBOX_LOCK:
+        if DAYTONA_CLIENT is None:
+            DAYTONA_CLIENT = Daytona(DaytonaConfig(api_key=DAYTONA_KEY))
+        if ACTIVE_SANDBOX is None:
+            ACTIVE_SANDBOX = DAYTONA_CLIENT.create()
+        LAST_SANDBOX_USE = time.time()
+        return ACTIVE_SANDBOX
+
+
+def destroy_sandbox():
+    global ACTIVE_SANDBOX
+    with SANDBOX_LOCK:
+        if ACTIVE_SANDBOX is not None:
+            try:
+                if hasattr(ACTIVE_SANDBOX, "delete"):
+                    ACTIVE_SANDBOX.delete()
+                elif DAYTONA_CLIENT and hasattr(DAYTONA_CLIENT, "delete"):
+                    DAYTONA_CLIENT.delete(ACTIVE_SANDBOX)
+            except Exception as e:
+                print(f"Sandbox cleanup error: {e}", flush=True)
+            ACTIVE_SANDBOX = None
+            return True
+    return False
+
+
+def idle_watcher():
+    while True:
+        time.sleep(60)
+        if ACTIVE_SANDBOX is not None and (time.time() - LAST_SANDBOX_USE) > IDLE_SECONDS:
+            print("Auto-closing idle Daytona sandbox...", flush=True)
+            destroy_sandbox()
+
+
+def exec_daytona(kind, content):
+    sb = get_sandbox()
+    if kind == "shell":
+        res = sb.process.exec(content)
+    else:
+        res = sb.process.code_run(content)
+    out = getattr(res, "result", None)
+    if out is None:
+        out = str(res)
+    return (out or "(no output)")[:3500]
 
 
 def http_post(url, payload, headers=None, timeout=60):
-    hdrs = {"Content-Type": "application/json", "User-Agent": "LuffyAgent/1.0"}
+    hdrs = {"Content-Type": "application/json", "User-Agent": "LuffyAgent/2.0"}
     if headers:
         hdrs.update(headers)
     req = urllib.request.Request(
@@ -70,9 +160,7 @@ def http_post(url, payload, headers=None, timeout=60):
 
 
 def tg_call(method, payload, timeout=45):
-    return http_post(
-        f"https://api.telegram.org/bot{TG_TOKEN}/{method}", payload, timeout=timeout
-    )
+    return http_post(f"https://api.telegram.org/bot{TG_TOKEN}/{method}", payload, timeout=timeout)
 
 
 def send_text(chat_id, text):
@@ -80,22 +168,17 @@ def send_text(chat_id, text):
         tg_call("sendMessage", {"chat_id": chat_id, "text": text[i : i + 4000]})
 
 
-def call_llm(provider_name, messages):
+def call_llm(provider_name, messages, use_tools=True):
     cfg = CUSTOM_CFG.get(provider_name) if provider_name == "custom" else PROVIDERS.get(provider_name)
     if not cfg or not cfg.get("url"):
         raise RuntimeError(f"{provider_name} configured nahi hai")
-    headers = {}
-    if cfg.get("key"):
-        headers["Authorization"] = f"Bearer {cfg['key']}"
-    data = http_post(
-        cfg["url"],
-        {"model": cfg["model"], "messages": messages, "max_tokens": 1024},
-        headers=headers,
-        timeout=60,
-    )
-    content = data["choices"][0]["message"].get("content") or ""
-    cleaned = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
-    return cleaned or content.strip()
+    headers = {"Authorization": f"Bearer {cfg['key']}"} if cfg.get("key") else {}
+    body = {"model": cfg["model"], "messages": messages, "max_tokens": 1024}
+    if use_tools and DAYTONA_KEY and provider_name != "custom":
+        body["tools"] = TOOLS
+        body["tool_choice"] = "auto"
+    data = http_post(cfg["url"], body, headers=headers, timeout=60)
+    return data["choices"][0]["message"]
 
 
 def ask_ai(chat_id, user_text):
@@ -104,17 +187,42 @@ def ask_ai(chat_id, user_text):
     hist.append({"role": "user", "content": user_text})
     if len(hist) > 12:
         hist[:] = hist[-12:]
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + hist
 
     order = [mode] + [p for p in ("nvidia", "groq") if p != mode]
     errors = []
+
     for p in order:
         if p != "custom" and not PROVIDERS[p]["key"]:
             continue
         try:
-            reply = call_llm(p, messages)
-            hist.append({"role": "assistant", "content": reply})
-            return reply
+            messages = [{"role": "system", "content": SYSTEM_PROMPT}] + hist
+            for _ in range(3):
+                msg = call_llm(p, messages, use_tools=True)
+                tool_calls = msg.get("tool_calls") or []
+                if not tool_calls:
+                    content = msg.get("content") or ""
+                    cleaned = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
+                    reply = cleaned or content.strip() or "(empty reply)"
+                    hist.append({"role": "assistant", "content": reply})
+                    return reply
+
+                messages.append(msg)
+                for tc in tool_calls:
+                    fn = tc["function"]["name"]
+                    args = json.loads(tc["function"].get("arguments") or "{}")
+                    try:
+                        if fn == "run_shell":
+                            out = exec_daytona("shell", args.get("command", ""))
+                        elif fn == "run_python":
+                            out = exec_daytona("python", args.get("code", ""))
+                        else:
+                            out = f"Unknown tool: {fn}"
+                    except Exception as e:
+                        out = f"Daytona error: {e}"
+                    messages.append(
+                        {"role": "tool", "tool_call_id": tc["id"], "content": out}
+                    )
+            return "Tool loop limit pahunch gaya."
         except Exception as e:
             errors.append(f"{p}: {e}")
     return "API error aaya:\n" + "\n".join(errors)
@@ -131,21 +239,41 @@ def handle_message(msg):
         return
 
     if text == "/start":
-        send_text(chat_id, "Luffy Agent live hai bhai! Kuch bhi puch, ya /status /mode /clear use kar.")
+        send_text(
+            chat_id,
+            "Luffy Agent + Daytona Cloud Computer live hai!\n"
+            "Commands: /status | /sh <cmd> | /py <code> | /box stop | /mode | /clear",
+        )
         return
     if text == "/clear":
         HISTORY[chat_id] = []
         send_text(chat_id, "Chat memory clear kar di!")
         return
+    if text == "/box stop":
+        closed = destroy_sandbox()
+        send_text(chat_id, "Daytona sandbox band kar diya!" if closed else "Koi sandbox active nahi tha.")
+        return
     if text == "/status":
         mins = int((time.time() - START_TIME) // 60)
-        mode = USER_MODE.get(chat_id, "nvidia")
         send_text(
             chat_id,
-            f"Status: LIVE\nUptime: {mins} min\nActive mode: {mode}\n"
-            f"NVIDIA key: {'OK' if NVIDIA_KEY else 'MISSING'}\n"
-            f"Groq key: {'OK' if GROQ_KEY else 'MISSING'}",
+            f"Status: LIVE\nUptime: {mins} min\nMode: {USER_MODE.get(chat_id, 'nvidia')}\n"
+            f"NVIDIA: {'OK' if NVIDIA_KEY else 'MISSING'} | Groq: {'OK' if GROQ_KEY else 'MISSING'}\n"
+            f"Daytona Key: {'OK' if DAYTONA_KEY else 'MISSING'}\n"
+            f"Sandbox: {'ACTIVE' if ACTIVE_SANDBOX else 'IDLE (0 credit burn)'}",
         )
+        return
+    if text.startswith("/sh "):
+        try:
+            send_text(chat_id, exec_daytona("shell", text[4:].strip()))
+        except Exception as e:
+            send_text(chat_id, f"Daytona error: {e}")
+        return
+    if text.startswith("/py "):
+        try:
+            send_text(chat_id, exec_daytona("python", text[4:].strip()))
+        except Exception as e:
+            send_text(chat_id, f"Daytona error: {e}")
         return
     if text.startswith("/mode"):
         parts = text.split()
@@ -155,7 +283,7 @@ def handle_message(msg):
         elif len(parts) >= 4 and parts[1] == "custom":
             CUSTOM_CFG["custom"] = {"url": parts[2], "model": parts[3], "key": parts[4] if len(parts) > 4 else ""}
             USER_MODE[chat_id] = "custom"
-            send_text(chat_id, f"Custom Colab/Kaggle mode set: {parts[3]}")
+            send_text(chat_id, f"Custom mode set: {parts[3]}")
         else:
             send_text(chat_id, "Use: /mode nvidia | /mode groq | /mode custom <url> <model>")
         return
@@ -164,18 +292,16 @@ def handle_message(msg):
         tg_call("sendChatAction", {"chat_id": chat_id, "action": "typing"})
     except Exception:
         pass
-    reply = ask_ai(chat_id, text)
-    send_text(chat_id, reply)
+    send_text(chat_id, ask_ai(chat_id, text))
 
 
 def main():
-    if not TG_TOKEN:
-        raise RuntimeError("TELEGRAM_BOT_TOKEN missing!")
-    if not ALLOWED:
-        raise RuntimeError("TELEGRAM_ALLOWED_USERS missing! Refusing to run an unrestricted bot.")
+    if not TG_TOKEN or not ALLOWED:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN ya TELEGRAM_ALLOWED_USERS missing hai!")
     start_health_server()
+    threading.Thread(target=idle_watcher, daemon=True).start()
     offset = 0
-    print("Luffy Telegram bot polling started...", flush=True)
+    print("Luffy + Daytona Agent started...", flush=True)
     while True:
         try:
             res = tg_call("getUpdates", {"offset": offset, "timeout": 30}, timeout=40)
