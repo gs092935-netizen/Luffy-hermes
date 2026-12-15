@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Tere pass cloud computer ka access nhi hai kya",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 03:19 IST",
-    "started_ts": 1797371353.2029972
+    "started_ts": 1797371353.2029972,
+    "finished_at": "2026-12-16 03:19 IST"
   },
   "2d375": {
     "id": "2d375",
