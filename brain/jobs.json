@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Kya hua",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 02:48 IST",
-    "started_ts": 1797369480.4412022
+    "started_ts": 1797369480.4412022,
+    "finished_at": "2026-12-16 02:48 IST"
   },
   "aef76": {
     "id": "aef76",
