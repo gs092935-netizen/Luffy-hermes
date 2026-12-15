@@ -1,4 +1,15 @@
 {
+  "62f33": {
+    "id": "62f33",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Ye dekhna bataya hai isme",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 03:26 IST",
+    "started_ts": 1797371806.5643845
+  },
   "23b1d": {
     "id": "23b1d",
     "chat_id": "7802477160",
@@ -278,18 +289,6 @@
     "activity": "Completed",
     "started_at": "2026-12-15 23:45 IST",
     "started_ts": 1797358530.353694,
-    "finished_at": "2026-12-15 23:45 IST"
-  },
-  "aecd7": {
-    "id": "aecd7",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Tu check karle khudss",
-    "status": "DONE",
-    "activity": "Checking connected apps -> Running Composio app action -> Running Composio app action -> Running Composio app action",
-    "started_at": "2026-12-15 23:45 IST",
-    "started_ts": 1797358518.3538532,
     "finished_at": "2026-12-15 23:45 IST"
   }
 }
