@@ -1,4 +1,15 @@
 {
+  "4512f": {
+    "id": "4512f",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Haa bana de Bhai",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 03:37 IST",
+    "started_ts": 1797372450.8296509
+  },
   "35894": {
     "id": "35894",
     "chat_id": "7802477160",
@@ -279,18 +290,6 @@
     "activity": "Completed",
     "started_at": "2026-12-16 02:48 IST",
     "started_ts": 1797369480.4412022,
-    "finished_at": "2026-12-16 02:48 IST"
-  },
-  "aef76": {
-    "id": "aef76",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q",
-    "status": "DONE",
-    "activity": "Running Composio app action -> Running Composio app action -> Running Composio app action -> Running Composio app action",
-    "started_at": "2026-12-16 02:47 IST",
-    "started_ts": 1797369438.0421777,
     "finished_at": "2026-12-16 02:48 IST"
   }
 }
