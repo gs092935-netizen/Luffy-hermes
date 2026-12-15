@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Hii",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 03:52 IST",
-    "started_ts": 1797373341.1697729
+    "started_ts": 1797373341.1697729,
+    "finished_at": "2026-12-16 03:52 IST"
   },
   "85158": {
     "id": "85158",
