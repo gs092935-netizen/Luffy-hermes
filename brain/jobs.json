@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Ab dekh ab dekhle mere master tracker",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Running Composio app action -> Running Composio app action -> Running Composio app action -> Running Composio app action",
     "started_at": "2026-12-16 03:04 IST",
-    "started_ts": 1797370479.732116
+    "started_ts": 1797370479.732116,
+    "finished_at": "2026-12-16 03:05 IST"
   },
   "a1bb0": {
     "id": "a1bb0",
