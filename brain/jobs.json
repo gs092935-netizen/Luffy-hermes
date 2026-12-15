@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Kya hua bhai karna",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 23:20 IST",
-    "started_ts": 1797357033.7431266
+    "started_ts": 1797357033.7431266,
+    "finished_at": "2026-12-15 23:20 IST"
   },
   "17748": {
     "id": "17748",
