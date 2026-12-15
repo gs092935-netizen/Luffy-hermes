@@ -5,7 +5,7 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Hi",
-    "status": "RUNNING",
+    "status": "ERROR",
     "activity": "Thinking",
     "started_at": "2026-12-16 03:03 IST",
     "started_ts": 1797370412.1362934
