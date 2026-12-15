@@ -38,7 +38,7 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Kya hua",
-    "status": "RUNNING",
+    "status": "ERROR",
     "activity": "Thinking",
     "started_at": "2026-12-15 23:33 IST",
     "started_ts": 1797357835.7567937
