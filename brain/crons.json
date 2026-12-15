@@ -1,0 +1,9 @@
+[
+  {
+    "id": "vault_nightly_compile",
+    "time_ist": "02:00",
+    "prompt": "__VAULT_COMPILE__",
+    "enabled": true,
+    "last_run_date": ""
+  }
+]
