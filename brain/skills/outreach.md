@@ -1,0 +1,1 @@
+1) Hook with a specific observation about the prospect. 2) State concrete value in 1 line. 3) Low-friction CTA. Keep under 90 words.
