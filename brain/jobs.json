@@ -1,4 +1,15 @@
 {
+  "0b31f": {
+    "id": "0b31f",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Kya hua",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:21 IST",
+    "started_ts": 1797357112.4361255
+  },
   "659a5": {
     "id": "659a5",
     "chat_id": "7802477160",
