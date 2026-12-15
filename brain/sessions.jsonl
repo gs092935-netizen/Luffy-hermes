@@ -5,3 +5,5 @@
 {"ts": "2026-12-15 18:38 IST", "chat_id": "7802477160", "role": "user[censored]", "text": "Hii"}
 {"ts": "2026-12-15 18:38 IST", "chat_id": "7802477160", "role": "user[censored]", "text": "Connect my google sheets"}
 {"ts": "2026-12-15 18:38 IST", "chat_id": "7802477160", "role": "assistant[censored]", "text": "Sure, let’s get your Google Sheets hooked up – no paid tools needed.  \n\n**1️⃣ What do you want to do?**  \n- Read data from a sheet?  \n- Write / update rows?  \n- Sync it with another app (e.g., Telegram, a script, a website)?  \n\n**2️⃣ How will you run the code?**  \n- Directly on your Android (Termux,"}
+{"ts": "2026-12-15 18:39 IST", "chat_id": "7802477160", "role": "user[censored]", "text": "Composio ke through kar sheets connect"}
+{"ts": "2026-12-15 18:39 IST", "chat_id": "7802477160", "role": "assistant[censored]", "text": "Sure, let’s do it via **Composio** – it’s a free‑tier integration platform, so no card needed.\n\n### What we need from you\n1. **Google‑Sheets ID** (the long part in the URL `https://docs.google.com/spreadsheets/d/**<ID>**/edit…`).  \n2. **Operation** you want:\n   - `read_rows` – get all rows (or a ran"}
