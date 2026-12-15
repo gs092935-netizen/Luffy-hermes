@@ -1,0 +1,1 @@
+Use web_search + fetch_url (or browse_playwright if 403/JS). Cross-check at least 2 sources before concluding.
