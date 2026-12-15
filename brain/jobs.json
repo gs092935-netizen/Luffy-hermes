@@ -1,4 +1,15 @@
 {
+  "0e234": {
+    "id": "0e234",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Bhai sun gmail connect karde",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:27 IST",
+    "started_ts": 1797357435.1528807
+  },
   "5cc8a": {
     "id": "5cc8a",
     "chat_id": "7802477160",
