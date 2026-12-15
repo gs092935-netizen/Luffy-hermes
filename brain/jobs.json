@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Master tracker name se hoga dekh \nBaki sab tu dekhlena",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Running Composio app action -> Running Composio app action -> Running Composio app action -> Running Composio app action",
     "started_at": "2026-12-15 23:41 IST",
-    "started_ts": 1797358308.468454
+    "started_ts": 1797358308.468454,
+    "finished_at": "2026-12-15 23:42 IST"
   },
   "6702f": {
     "id": "6702f",
