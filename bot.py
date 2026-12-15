@@ -107,7 +107,7 @@ def get_sandbox():
         if DAYTONA_CLIENT is None:
             DAYTONA_CLIENT = Daytona(DaytonaConfig(api_key=DAYTONA_KEY))
         if ACTIVE_SANDBOX is None:
-            ACTIVE_SANDBOX = DAYTONA_CLIENT.create()
+            ACTIVE_SANDBOX = DAYTONA_CLIENT.v0.create()
         LAST_SANDBOX_USE = time.time()
         return ACTIVE_SANDBOX
 
@@ -119,8 +119,8 @@ def destroy_sandbox():
             try:
                 if hasattr(ACTIVE_SANDBOX, "delete"):
                     ACTIVE_SANDBOX.delete()
-                elif DAYTONA_CLIENT and hasattr(DAYTONA_CLIENT, "delete"):
-                    DAYTONA_CLIENT.delete(ACTIVE_SANDBOX)
+                elif DAYTONA_CLIENT and hasattr(DAYTONA_CLIENT.v0, "delete"):
+                    DAYTONA_CLIENT.v0.delete(ACTIVE_SANDBOX)
             except Exception as e:
                 print(f"Sandbox cleanup error: {e}", flush=True)
             ACTIVE_SANDBOX = None
