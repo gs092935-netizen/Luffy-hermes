@@ -42,3 +42,4 @@
 {"ts": "2026-12-16 03:23 IST", "chat_id": "7802477160", "event": "tool:composio_list_apps", "detail": "{}"}
 {"ts": "2026-12-16 03:23 IST", "chat_id": "7802477160", "event": "tool:composio_list_apps", "detail": "{}"}
 {"ts": "2026-12-16 03:23 IST", "chat_id": "7802477160", "event": "tool:composio_search_actions", "detail": "{\"app_name\": \"googlesheets\", \"query\": \"read spreadsheet values get sheet data\"}"}
+{"ts": "2026-12-16 03:23 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLESHEETS_BATCH_GET\", \"params\": {\"spreadsheet_id\": \"1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q\", \"ranges\": [\"\"]}}"}
