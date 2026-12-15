@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Haa bana de Bhai",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 03:37 IST",
-    "started_ts": 1797372450.8296509
+    "started_ts": 1797372450.8296509,
+    "finished_at": "2026-12-16 03:37 IST"
   },
   "35894": {
     "id": "35894",
