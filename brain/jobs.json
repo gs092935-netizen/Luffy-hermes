@@ -1,4 +1,15 @@
 {
+  "23b1d": {
+    "id": "23b1d",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Do this bro",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 03:26 IST",
+    "started_ts": 1797371781.6645908
+  },
   "e35bc": {
     "id": "e35bc",
     "chat_id": "7802477160",
@@ -279,17 +290,5 @@
     "started_at": "2026-12-15 23:45 IST",
     "started_ts": 1797358518.3538532,
     "finished_at": "2026-12-15 23:45 IST"
-  },
-  "cdcb5": {
-    "id": "cdcb5",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Master tracker name se hoga dekh \nBaki sab tu dekhlena",
-    "status": "DONE",
-    "activity": "Running Composio app action -> Running Composio app action -> Running Composio app action -> Running Composio app action",
-    "started_at": "2026-12-15 23:41 IST",
-    "started_ts": 1797358308.468454,
-    "finished_at": "2026-12-15 23:42 IST"
   }
 }
