@@ -23,3 +23,4 @@
 {"ts": "2026-12-16 02:46 IST", "chat_id": "7802477160", "event": "tool:composio_list_apps", "detail": "{}"}
 {"ts": "2026-12-16 02:47 IST", "chat_id": "7802477160", "event": "tool:composio_list_apps", "detail": "{}"}
 {"ts": "2026-12-16 02:47 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"googlesheets_spreadsheet_values_get\", \"params\": {\"spreadsheetId\": \"1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q\", \"range\": \"Sheet1!A:Z\"}}"}
+{"ts": "2026-12-16 02:47 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLESHEETS_SPREADSHEET_VALUES_GET\", \"params\": {\"spreadsheetId\": \"1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q\", \"range\": \"Sheet1!A:Z\"}}"}
