@@ -38,10 +38,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Kya hai",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 23:34 IST",
-    "started_ts": 1797357865.9487884
+    "started_ts": 1797357865.9487884,
+    "finished_at": "2026-12-15 23:35 IST"
   },
   "7d9d4": {
     "id": "7d9d4",
