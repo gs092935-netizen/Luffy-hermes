@@ -1,14 +1,26 @@
 {
+  "aaedd": {
+    "id": "aaedd",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "/uncensored",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:23 IST",
+    "started_ts": 1797357235.9615836
+  },
   "0b31f": {
     "id": "0b31f",
     "chat_id": "7802477160",
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Kya hua",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 23:21 IST",
-    "started_ts": 1797357112.4361255
+    "started_ts": 1797357112.4361255,
+    "finished_at": "2026-12-15 23:21 IST"
   },
   "659a5": {
     "id": "659a5",
