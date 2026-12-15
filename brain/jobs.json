@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Bhai sun",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 21:54 IST",
-    "started_ts": 1797351899.27868
+    "started_ts": 1797351899.27868,
+    "finished_at": "2026-12-15 21:55 IST"
   },
   "00df8": {
     "id": "00df8",
