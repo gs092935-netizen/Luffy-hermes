@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Bhai mere master tracker me dekhke sabhi leads ko follow up bhej bhejna okay using this skill jo me dunga",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Checking connected apps",
     "started_at": "2026-12-15 23:40 IST",
-    "started_ts": 1797358239.507271
+    "started_ts": 1797358239.507271,
+    "finished_at": "2026-12-15 23:40 IST"
   },
   "f082c": {
     "id": "f082c",
