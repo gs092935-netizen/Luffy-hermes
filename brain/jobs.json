@@ -1,4 +1,15 @@
 {
+  "aef76": {
+    "id": "aef76",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 02:47 IST",
+    "started_ts": 1797369438.0421777
+  },
   "97a92": {
     "id": "97a92",
     "chat_id": "7802477160",
@@ -277,16 +288,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-15 23:24 IST",
     "started_ts": 1797357282.5584135
-  },
-  "aaedd": {
-    "id": "aaedd",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "/uncensored",
-    "status": "ERROR",
-    "activity": "Thinking",
-    "started_at": "2026-12-15 23:23 IST",
-    "started_ts": 1797357235.9615836
   }
 }
