@@ -1,4 +1,15 @@
 {
+  "85158": {
+    "id": "85158",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Hii",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 03:51 IST",
+    "started_ts": 1797373313.3677754
+  },
   "74ec8": {
     "id": "74ec8",
     "chat_id": "7802477160",
@@ -279,16 +290,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-16 02:52 IST",
     "started_ts": 1797369733.941623
-  },
-  "29494": {
-    "id": "29494",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Hi",
-    "status": "ERROR",
-    "activity": "Thinking",
-    "started_at": "2026-12-16 02:52 IST",
-    "started_ts": 1797369728.8676538
   }
 }
