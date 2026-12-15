@@ -1,4 +1,15 @@
 {
+  "97a92": {
+    "id": "97a92",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Meri sheets se tracker nikal pehle",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 02:46 IST",
+    "started_ts": 1797369364.9053783
+  },
   "1dd00": {
     "id": "1dd00",
     "chat_id": "7802477160",
@@ -276,17 +287,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-15 23:23 IST",
     "started_ts": 1797357235.9615836
-  },
-  "0b31f": {
-    "id": "0b31f",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Kya hua",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-15 23:21 IST",
-    "started_ts": 1797357112.4361255,
-    "finished_at": "2026-12-15 23:21 IST"
   }
 }
