@@ -1,4 +1,15 @@
 {
+  "4075c": {
+    "id": "4075c",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Daytonyg haina tere tu browser kar skta hai",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 04:00 IST",
+    "started_ts": 1797373858.350779
+  },
   "3d2c0": {
     "id": "3d2c0",
     "chat_id": "7802477160",
@@ -281,16 +292,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-16 03:03 IST",
     "started_ts": 1797370412.1362934
-  },
-  "49f1c": {
-    "id": "49f1c",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Hii",
-    "status": "ERROR",
-    "activity": "Thinking",
-    "started_at": "2026-12-16 02:52 IST",
-    "started_ts": 1797369740.834897
   }
 }
