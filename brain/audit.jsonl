@@ -10,3 +10,4 @@
 {"ts": "2026-12-15 23:42 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLE_DRIVE_FILES_LIST\", \"params\": {\"q\": \"name contains 'Master tracker' and mimeType contains 'spreadsheet'\", \"pageSize\": 10}}"}
 {"ts": "2026-12-15 23:42 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLE_SHEETS_SPREADSHEETS_LIST\", \"params\": {}}"}
 {"ts": "2026-12-15 23:42 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLE_DRIVE_FILES_LIST\", \"params\": {\"query\": \"name contains 'Master tracker' and mimeType='application/vnd.google-apps.spreadsheet'\"}}"}
+{"ts": "2026-12-15 23:42 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLE_DRIVE_FILES_SEARCH\", \"params\": {\"query\": \"name contains 'Master tracker'\"}}"}
