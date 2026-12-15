@@ -60,7 +60,7 @@ except Exception:
 # ---------------------------------------------------------------------------
 # Configuration & Environment
 # ---------------------------------------------------------------------------
-VERSION = "Beast v6.2 (Zero-Command + Proactive)"
+VERSION = "Beast v6.3 (CEO + Multi-Team Org)"
 START_TIME = time.time()
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -1137,6 +1137,10 @@ AGENT_TOOLS: List[Dict[str, Any]] = [
     {"type": "function", "function": {"name": "start_background_goal", "description": "Launch a long multi-step autonomous task in the background so user can keep chatting freely while it runs.", "parameters": {"type": "object", "properties": {"goal": {"type": "string"}}, "required": ["goal"]}}},
     {"type": "function", "function": {"name": "composio_execute", "description": "Execute external app action via Composio (external send/delete gated by Dark-Room Checker + /approve).", "parameters": {"type": "object", "properties": {"action_name": {"type": "string"}, "params": {"type": "object"}}, "required": ["action_name", "params"]}}},
     {"type": "function", "function": {"name": "delegate_subagents", "description": "Spawn 2-4 parallel specialist subagents.", "parameters": {"type": "object", "properties": {"tasks": {"type": "array", "items": {"type": "object", "properties": {"role": {"type": "string"}, "prompt": {"type": "string"}}, "required": ["role", "prompt"]}}}, "required": ["tasks"]}}},
+    {"type": "function", "function": {"name": "create_team", "description": "Create or update a persistent Agent Team/Department under Luffy (CEO) with a dedicated Team Manager and Workers (e.g. Client Outreach Team with Outreach Manager + Lead Finder + Copywriter + Reviewer).", "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "Team name like Client Outreach Team"}, "manager_role": {"type": "string", "description": "Manager title e.g. Outreach Manager"}, "manager_instructions": {"type": "string", "description": "How this manager plans, delegates, and QAs worker output"}, "workers": {"type": "array", "items": {"type": "object", "properties": {"role": {"type": "string"}, "instructions": {"type": "string"}}, "required": ["role", "instructions"]}, "description": "List of 2-5 worker agents under this manager"}}, "required": ["name", "manager_role", "workers"]}}},
+    {"type": "function", "function": {"name": "list_teams", "description": "List all saved Agent Teams (Manager + Workers) under Luffy (Main Boss / CEO).", "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {"name": "run_team", "description": "Assign an objective to a saved Agent Team: Team Manager plans -> Workers execute in parallel -> Manager reviews & reports to Luffy (CEO).", "parameters": {"type": "object", "properties": {"team_name": {"type": "string"}, "objective": {"type": "string"}}, "required": ["team_name", "objective"]}}},
+    {"type": "function", "function": {"name": "run_multiple_teams", "description": "Luffy (Main Boss / CEO) launches 2-4 saved Agent Teams simultaneously in parallel, collects each Team Manager's reviewed report, and delivers a unified Executive Summary.", "parameters": {"type": "object", "properties": {"assignments": {"type": "array", "items": {"type": "object", "properties": {"team_name": {"type": "string"}, "objective": {"type": "string"}}, "required": ["team_name", "objective"]}}}, "required": ["assignments"]}}},
 ]
 
 ACTIVITY_LABELS = {
@@ -1161,6 +1165,10 @@ ACTIVITY_LABELS = {
     "schedule_routine": "Setting up daily automatic routine",
     "watch_url": "Adding proactive URL monitor",
     "start_background_goal": "Starting background autonomous task",
+    "create_team": "Creating new agent team under Luffy CEO",
+    "list_teams": "Checking Org Chart teams",
+    "run_team": "Deploying Team Manager + parallel workers",
+    "run_multiple_teams": "Luffy CEO coordinating multiple teams in parallel",
 }
 
 
@@ -1198,6 +1206,206 @@ def run_squad_workflow(chat_id: str, objective: str) -> str:
     final = call_llm(msgs, mode="censored", tools=None, max_tokens=1800)
     audit_log(chat_id, "squad", f"Completed squad on: {objective[:120]}")
     return final.get("content", "") or stage1
+
+# ---------------------------------------------------------------------------
+# Hierarchical Org Engine (Luffy CEO -> Team Managers -> Parallel Workers)
+# ---------------------------------------------------------------------------
+def _team_slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9_]", "", name.lower().strip().replace(" ", "_").replace("-", "_")) or "team"
+
+
+def load_teams() -> Dict[str, Dict[str, Any]]:
+    try:
+        data = json.loads(BRAIN.read("brain/teams.json", "{}") or "{}")
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_teams(teams: Dict[str, Dict[str, Any]], msg: str = "teams: update") -> None:
+    BRAIN.write("brain/teams.json", json.dumps(teams, indent=2, ensure_ascii=False), msg)
+
+
+def org_create_team(name: str, manager_role: str, manager_instructions: str, workers: List[Dict[str, str]]) -> str:
+    slug = _team_slug(name)
+    clean_workers = []
+    for w in (workers or [])[:6]:
+        r = str(w.get("role", "")).strip()
+        ins = str(w.get("instructions", "")).strip()
+        if r:
+            clean_workers.append({"role": r, "instructions": ins or f"Execute assigned {r} tasks with high precision."})
+    if not clean_workers:
+        return "Kam se kam 1 worker role chahiye team banane ke liye."
+    teams = load_teams()
+    teams[slug] = {
+        "slug": slug,
+        "display_name": name.strip() or slug,
+        "manager": {
+            "role": manager_role.strip() or f"{name.strip()} Manager",
+            "instructions": (manager_instructions or "").strip()
+            or "Break objective into concrete worker sub-tasks, review every worker's output for quality, and report cleanly to Luffy (CEO).",
+        },
+        "workers": clean_workers,
+        "updated_at": now_ist_str(),
+    }
+    save_teams(teams, f"teams: create {slug}")
+    w_list = ", ".join(w["role"] for w in clean_workers)
+    return (
+        f"Team **{teams[slug]['display_name']}** (`{slug}`) ban gayi under **Luffy (Main Boss)**!\n"
+        f"- Manager: **{teams[slug]['manager']['role']}**\n"
+        f"- Workers ({len(clean_workers)}): {w_list}"
+    )
+
+
+def org_list_teams() -> str:
+    teams = load_teams()
+    if not teams:
+        return "Abhi koi team saved nahi hai. Bas bolo: 'Ek Client Outreach team bana jisme manager + lead finder + copywriter honge' — main bana dunga!"
+    lines = ["**Org Chart — Main Boss: Luffy (CEO)**"]
+    for slug, t in teams.items():
+        w_names = ", ".join(w["role"] for w in t.get("workers", []))
+        lines.append(f"- **{t.get('display_name', slug)}** (`{slug}`) -> Manager: *{t.get('manager', {}).get('role', 'Manager')}* | Workers: {w_names}")
+    return "\n".join(lines)
+
+
+def _find_team(team_name: str) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:
+    teams = load_teams()
+    if not teams:
+        return None, None
+    q = _team_slug(team_name)
+    if q in teams:
+        return q, teams[q]
+    for slug, t in teams.items():
+        if q in slug or q in _team_slug(t.get("display_name", "")) or slug in q:
+            return slug, t
+    return None, None
+
+
+def org_run_team(chat_id: str, team_name: str, objective: str) -> str:
+    slug, team = _find_team(team_name)
+    if not team:
+        avail = ", ".join(load_teams().keys()) or "none"
+        return f"Team '{team_name}' nahi mili (available: {avail}). Pehle team banwa lo!"
+    mgr = team["manager"]
+    workers = team["workers"]
+    dname = team.get("display_name", slug)
+    audit_log(chat_id, f"team:{slug}", f"Manager {mgr['role']} starting: {objective[:120]}")
+
+    roster = "\n".join(f"- {w['role']}: {w['instructions']}" for w in workers)
+    plan_msgs = [
+        {
+            "role": "system",
+            "content": (
+                f"You are {mgr['role']}, the Manager of '{dname}' reporting to Luffy (CEO).\n"
+                f"Manager Mandate: {mgr['instructions']}\n"
+                f"Your Workers:\n{roster}\n"
+                "Break the objective into specific actionable assignments for your workers. "
+                "Return ONLY valid JSON array: [{\"role\": \"<exact worker role>\", \"task\": \"<specific task>\"}]."
+            ),
+        },
+        {"role": "user", "content": f"OBJECTIVE: {objective}"},
+    ]
+    plan_resp = call_llm(plan_msgs, mode="censored", tools=None, max_tokens=900)
+    plan_raw = plan_resp.get("content", "")
+    assignments: List[Dict[str, str]] = []
+    try:
+        m = re.search(r"\[.*\]", plan_raw, flags=re.DOTALL)
+        if m:
+            parsed = json.loads(m.group(0))
+            if isinstance(parsed, list):
+                for item in parsed:
+                    if isinstance(item, dict) and item.get("role") and item.get("task"):
+                        assignments.append({"role": str(item["role"]), "task": str(item["task"])})
+    except Exception:
+        pass
+    if not assignments:
+        assignments = [{"role": w["role"], "task": f"Handle your {w['role']} part for: {objective}"} for w in workers]
+
+    worker_instr = {w["role"].lower(): w["instructions"] for w in workers}
+    worker_outputs: Dict[int, str] = {}
+
+    def _run_worker(idx: int, item: Dict[str, str]) -> Tuple[int, str]:
+        role = item["role"]
+        task = item["task"]
+        w_ins = worker_instr.get(role.lower(), f"Execute your {role} task cleanly.")
+        w_msgs = [
+            {
+                "role": "system",
+                "content": (
+                    f"You are {role} on '{dname}', reporting to {mgr['role']}.\n"
+                    f"Role Instructions: {w_ins}\n"
+                    "Deliver concrete, ready-to-use work (no fluff)."
+                ),
+            },
+            {"role": "user", "content": f"Overall Goal: {objective}\nYour Assigned Task: {task}"},
+        ]
+        r = call_llm(w_msgs, mode="censored", tools=None, max_tokens=1200)
+        return idx, f"### Worker: {role}\nTask: {task}\nOutput:\n{r.get('content', '(no output)')}"
+
+    with ThreadPoolExecutor(max_workers=min(5, max(1, len(assignments)))) as ex:
+        futs = [ex.submit(_run_worker, i, it) for i, it in enumerate(assignments)]
+        for f in as_completed(futs):
+            try:
+                i, out = f.result()
+                worker_outputs[i] = out
+            except Exception as e:
+                worker_outputs[len(worker_outputs)] = f"Worker error: {e}"
+
+    combined_work = "\n\n".join(worker_outputs[i] for i in sorted(worker_outputs))
+
+    review_msgs = [
+        {
+            "role": "system",
+            "content": (
+                f"You are {mgr['role']} ({dname}), reporting to Luffy (Main Boss / CEO).\n"
+                "Review all your workers' outputs below, catch any weak spots, and synthesize ONE clean, actionable Department Report in Hinglish (Roman script)."
+            ),
+        },
+        {"role": "user", "content": f"OBJECTIVE: {objective}\n\n{combined_work}"},
+    ]
+    final_resp = call_llm(review_msgs, mode="censored", tools=None, max_tokens=1600)
+    report = final_resp.get("content", "") or combined_work
+    try:
+        vault_write(f"projects/team_{slug}_{today_ist_str()}.md", f"# {dname} Report ({now_ist_str()})\n\n**Objective:** {objective}\n\n{report}\n", mode="append")
+    except Exception:
+        pass
+    audit_log(chat_id, f"team:{slug}:done", f"Manager {mgr['role']} delivered report ({len(assignments)} workers)")
+    return f"[{dname} — Manager: {mgr['role']}]\n{report}"
+
+
+def org_run_multiple_teams(chat_id: str, assignments: List[Dict[str, str]]) -> str:
+    items = (assignments or [])[:4]
+    if not items:
+        return "Kam se kam 1 team assignment chahiye."
+    team_reports: Dict[int, str] = {}
+
+    def _run_one(idx: int, a: Dict[str, str]) -> Tuple[int, str]:
+        return idx, org_run_team(chat_id, str(a.get("team_name", "")), str(a.get("objective", "")))
+
+    with ThreadPoolExecutor(max_workers=len(items)) as ex:
+        futs = [ex.submit(_run_one, i, it) for i, it in enumerate(items)]
+        for f in as_completed(futs):
+            try:
+                i, out = f.result()
+                team_reports[i] = out
+            except Exception as e:
+                team_reports[len(team_reports)] = f"Team execution error: {e}"
+
+    merged = "\n\n---\n\n".join(team_reports[i] for i in sorted(team_reports))
+    ceo_msgs = [
+        {
+            "role": "system",
+            "content": (
+                "You are Luffy (Main Boss / CEO). Multiple Department Managers just submitted their team reports below. "
+                "Synthesize ONE crisp, executive Hinglish briefing for Vikram highlighting each team's completed output and the immediate next action."
+            ),
+        },
+        {"role": "user", "content": merged},
+    ]
+    ceo_resp = call_llm(ceo_msgs, mode="censored", tools=None, max_tokens=1800)
+    audit_log(chat_id, "ceo:multi_team", f"Synthesized {len(items)} parallel teams")
+    return ceo_resp.get("content", "") or merged
+
 
 
 def execute_tool(
@@ -1312,6 +1520,19 @@ def execute_tool(
             return COMPOSIO.execute(str(args.get("action_name", "")), args.get("params") or {})
         if tool_name == "delegate_subagents":
             return run_subagents_parallel(args.get("tasks") or [])
+        if tool_name == "create_team":
+            return org_create_team(
+                str(args.get("name", "")),
+                str(args.get("manager_role", "")),
+                str(args.get("manager_instructions", "")),
+                args.get("workers") or [],
+            )
+        if tool_name == "list_teams":
+            return org_list_teams()
+        if tool_name == "run_team":
+            return org_run_team(chat_id, str(args.get("team_name", "")), str(args.get("objective", "")))
+        if tool_name == "run_multiple_teams":
+            return org_run_multiple_teams(chat_id, args.get("assignments") or [])
         return f"Unknown tool: {tool_name}"
     except Exception as e:
         return f"Tool {tool_name} failed: {e}"
@@ -1347,6 +1568,10 @@ def build_system_prompt(snap: Dict[str, Any], user_query: str, goal_hook: bool =
         parts.append(f"## Skills ({len(skills_list)}): " + ", ".join(skills_list))
     if playbooks:
         parts.append(f"## Saved Playbooks ({len(playbooks)}): " + ", ".join(playbooks))
+    saved_teams = load_teams()
+    if saved_teams:
+        t_lines = [f"- {t.get('display_name', k)} (`{k}`): Manager={t['manager']['role']}, Workers=[{', '.join(w['role'] for w in t['workers'])}]" for k, t in saved_teams.items()]
+        parts.append("## Your Org Chart (Luffy = Main Boss / CEO)\n" + "\n".join(t_lines))
     if BLINDFOLDED_SECRETS:
         parts.append("## Blindfolded Vault Secret Names (inject via `secret_names`, never ask for raw values): " + ", ".join(BLINDFOLDED_SECRETS.keys()))
     if snap.get("caveman"):
@@ -1367,7 +1592,8 @@ def build_system_prompt(snap: Dict[str, Any], user_query: str, goal_hook: bool =
         "5. Video/YouTube link (`Ye video dekh`) -> IMMEDIATELY call `fetch_youtube_transcript` (or `fetch_web`).\n"
         "6. Client reply / external action (`Client ko reply dede`) -> check `composio_list_apps` first; if app isn't connected, call `composio_connect` right away. If connected, draft and trigger `composio_execute`.\n"
         "7. If a tool returns `APPROVAL_REQUIRED:<id>`, STOP, briefly show what you are about to do, and tell the user in natural Hinglish: 'Bas **Haan** ya **Nahi** bol de, main kar dunga.'\n"
-        "8. ALWAYS reply in crisp, warm Hinglish (Roman script) — NO long English Markdown tutorials. Be proactive: when helpful, close with 1 short, specific proactive next-step offer."
+        "8. HIERARCHICAL TEAMS (Luffy = Main Boss / CEO): When user says 'ek <X> team bana' -> IMMEDIATELY call `create_team`. When user asks to run 1 team -> call `run_team`. When user asks to run 2+ teams simultaneously -> call `run_multiple_teams`.\n"
+        "9. ALWAYS reply in crisp, warm Hinglish (Roman script) — NO long English Markdown tutorials. Be proactive: when helpful, close with 1 short, specific proactive next-step offer."
     )
     return "\n\n".join(parts)
 
@@ -2030,6 +2256,11 @@ def render_dashboard_html() -> str:
     pages = [p[:-5] for p in BRAIN.list_dir("brain/pages") if p.endswith(".html")]
     v_stats = vault_stats()
     watchers = json.loads(BRAIN.read("brain/watchers.json", "[]") or "[]")
+    teams_map = load_teams()
+    teams_html = "".join(
+        f"<li><b>{html.escape(t.get('display_name', k))}</b> — Manager: {html.escape(t['manager']['role'])} ({len(t.get('workers', []))} workers)</li>"
+        for k, t in teams_map.items()
+    )
     audit_lines = BRAIN.read("brain/audit.jsonl", "").splitlines()[-10:]
     audit_html = []
     for ln in reversed(audit_lines):
@@ -2048,7 +2279,7 @@ def render_dashboard_html() -> str:
 
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Luffy Mission Control — v6</title>
+<title>Luffy Mission Control — v6.3 CEO Org</title>
 <style>
   body{{font-family:-apple-system,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:16px;}}
   h1{{font-size:1.3rem;margin:0 0 6px;color:#58a6ff;}} .sub{{color:#8b949e;font-size:0.85rem;margin-bottom:14px;}}
@@ -2067,7 +2298,8 @@ def render_dashboard_html() -> str:
       NVIDIA {badge(bool(NVIDIA_API_KEY))} · Groq {badge(bool(GROQ_API_KEY))} · Daytona {badge(DAYTONA.enabled)} ({html.escape(DAYTONA.status_str())})<br><br>
       Brain {badge(BRAIN.enabled)} · Composio {badge(COMPOSIO.enabled)} · Mem0 {badge(MEM0.enabled)} · Vault Secrets: <b>{len(BLINDFOLDED_SECRETS)}</b>
     </div>
-    <div class="card"><h2>Jobs Control Deck</h2><ul>{jobs_html or '<li>Idle</li>'}</ul></div>
+    <div class="card"><h2>Org Chart — Luffy CEO Teams ({len(teams_map)})</h2><ul>{teams_html or '<li>No teams yet — tell Luffy to create one!</li>'}</ul></div>
+<div class="card"><h2>Jobs Control Deck</h2><ul>{jobs_html or '<li>Idle</li>'}</ul></div>
     <div class="card"><h2>Live Pages ({len(pages)})</h2>
       <ul>{''.join(f"<li><a href='/pages/{html.escape(p)}{key_q}' target='_blank'>{html.escape(p)}</a></li>" for p in pages) or '<li>None yet</li>'}</ul>
     </div>
