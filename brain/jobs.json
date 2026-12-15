@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "/uncensored",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 03:36 IST",
-    "started_ts": 1797372400.5598493
+    "started_ts": 1797372400.5598493,
+    "finished_at": "2026-12-16 03:37 IST"
   },
   "94095": {
     "id": "94095",
