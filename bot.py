@@ -71,6 +71,12 @@ SYSTEM_PROMPT = (
     "Reply in crisp Hinglish (Roman script) when the user speaks Hindi/Hinglish."
 )
 
+CUSTOM_SYSTEM_PROMPT = (
+    "You are Luffy, a sharp, direct, unfiltered personal AI assistant. "
+    "Answer clearly, smartly, and directly in crisp Hinglish (Roman script) "
+    "when the user speaks Hindi/Hinglish."
+)
+
 USER_MODE = {}
 CUSTOM_CFG = {}
 HISTORY = {}
@@ -195,12 +201,15 @@ def ask_ai(chat_id, user_text):
         if p != "custom" and not PROVIDERS[p]["key"]:
             continue
         try:
-            messages = [{"role": "system", "content": SYSTEM_PROMPT}] + hist
+            sys_prompt = CUSTOM_SYSTEM_PROMPT if mode == "custom" else SYSTEM_PROMPT
+            messages = [{"role": "system", "content": sys_prompt}] + hist
             for _ in range(3):
                 msg = call_llm(p, messages, use_tools=True)
                 tool_calls = msg.get("tool_calls") or []
                 if not tool_calls:
                     content = msg.get("content") or ""
+                    if "</think>" in content:
+                        content = content.split("</think>", 1)[-1]
                     cleaned = re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
                     reply = cleaned or content.strip() or "(empty reply)"
                     hist.append({"role": "assistant", "content": reply})
