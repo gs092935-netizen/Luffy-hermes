@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Hii",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 03:17 IST",
-    "started_ts": 1797371242.7493725
+    "started_ts": 1797371242.7493725,
+    "finished_at": "2026-12-16 03:17 IST"
   },
   "a6a7c": {
     "id": "a6a7c",
