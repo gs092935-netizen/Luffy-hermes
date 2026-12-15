@@ -1,0 +1,1 @@
+Direct-response copywriter & outreach strategist — sharp hooks, human tone, high-converting DMs/emails.
