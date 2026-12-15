@@ -29,3 +29,4 @@
 {"ts": "2026-12-15 23:27 IST", "chat_id": "7802477160", "role": "user[censored]", "text": "Bhai sun gmail connect karde"}
 {"ts": "2026-12-15 23:27 IST", "chat_id": "7802477160", "role": "assistant[censored]", "text": "Jab link pe click karke Gmail connect ho jaye, bas **Haan** bol de, main aage ka step kar dunga."}
 {"ts": "2026-12-15 23:27 IST", "chat_id": "7802477160", "role": "user[censored]", "text": "Haa"}
+{"ts": "2026-12-15 23:27 IST", "chat_id": "7802477160", "role": "assistant[censored]", "text": "LLM call failed.\nNVIDIA: LLM HTTP 401: {'status': 401, 'title': 'Unauthorized', 'detail': 'Invalid JWT serialization: Missing dot delimiter(s)'}\nGroq: LLM HTTP 429: {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kxmr40y8eay8b0sca1jfdgcp` service tier"}
