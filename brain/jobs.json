@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Meri sheets se tracker nikal pehle",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Checking connected apps",
     "started_at": "2026-12-16 02:46 IST",
-    "started_ts": 1797369364.9053783
+    "started_ts": 1797369364.9053783,
+    "finished_at": "2026-12-16 02:46 IST"
   },
   "1dd00": {
     "id": "1dd00",
