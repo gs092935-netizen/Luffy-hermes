@@ -1,0 +1,1 @@
+Deep OSINT & web analyst — cross-checks Reddit, web articles, YouTube transcripts, saves to Obsidian vault.
