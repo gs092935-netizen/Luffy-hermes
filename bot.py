@@ -60,7 +60,7 @@ except Exception:
 # ---------------------------------------------------------------------------
 # Configuration & Environment
 # ---------------------------------------------------------------------------
-VERSION = "Beast v6.3 (CEO + Multi-Team Org)"
+VERSION = "Beast v6.4 (CEO Org + 409-Safe Sync)"
 START_TIME = time.time()
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -312,38 +312,53 @@ class GitHubBrain:
             self.local_fallback[clean] = content
         if not self.enabled:
             return True
-        try:
-            sha = self.shas.get(clean)
-            if not sha:
-                url = f"{self._api_url(clean)}?ref={urllib.parse.quote(GITHUB_BRANCH)}"
-                st, existing = http_json(url, headers=self._headers(), timeout=15)
-                if st == 200 and isinstance(existing, dict):
-                    sha = existing.get("sha")
-            payload: Dict[str, Any] = {
-                "message": message or f"brain: update {clean}",
-                "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
-                "branch": GITHUB_BRANCH,
-            }
-            if sha:
-                payload["sha"] = sha
-            status, resp = http_json(
-                self._api_url(clean),
-                method="PUT",
-                headers=self._headers(),
-                payload=payload,
-                timeout=25,
-            )
-            if status in (200, 201) and isinstance(resp, dict):
-                new_sha = resp.get("content", {}).get("sha", "")
-                if new_sha:
+        last_status = 0
+        for attempt in range(3):
+            try:
+                with self.lock:
+                    sha = self.shas.get(clean)
+                if not sha or attempt > 0:
+                    url = f"{self._api_url(clean)}?ref={urllib.parse.quote(GITHUB_BRANCH)}"
+                    st, existing = http_json(url, headers=self._headers(), timeout=15)
+                    if st == 200 and isinstance(existing, dict):
+                        sha = existing.get("sha")
+                    elif st == 404:
+                        sha = None
+                payload: Dict[str, Any] = {
+                    "message": message or f"brain: update {clean}",
+                    "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
+                    "branch": GITHUB_BRANCH,
+                }
+                if sha:
+                    payload["sha"] = sha
+                status, resp = http_json(
+                    self._api_url(clean),
+                    method="PUT",
+                    headers=self._headers(),
+                    payload=payload,
+                    timeout=25,
+                )
+                last_status = status
+                if status in (200, 201) and isinstance(resp, dict):
+                    new_sha = resp.get("content", {}).get("sha", "")
+                    if new_sha:
+                        with self.lock:
+                            self.shas[clean] = new_sha
+                    return True
+                if status in (409, 422):
+                    log.warning("GitHubBrain write(%s) got %s (stale sha), refreshing & retrying (%d/3)...", clean, status, attempt + 1)
                     with self.lock:
-                        self.shas[clean] = new_sha
-                return True
-            log.warning("GitHubBrain write(%s) status=%s", clean, status)
-            return False
-        except Exception as e:
-            log.warning("GitHubBrain write(%s) failed: %s", clean, e)
-            return False
+                        self.shas.pop(clean, None)
+                    time.sleep(0.4 * (attempt + 1))
+                    continue
+                log.error("GitHubBrain write(%s) FAILED status=%s", clean, status)
+                return False
+            except Exception as e:
+                log.error("GitHubBrain write(%s) exception (attempt %d/3): %s", clean, attempt + 1, e)
+                if attempt < 2:
+                    time.sleep(0.4 * (attempt + 1))
+        log.error("GitHubBrain write(%s) FAILED after 3 attempts (last status=%s)!", clean, last_status)
+        return False
 
     def append_line(self, path: str, line: str, max_lines: int = 250) -> bool:
         existing = self.read(path, "")
@@ -507,83 +522,114 @@ MEM0 = Mem0Client()
 
 
 class ComposioClient:
-    BASE = "https://backend.composio.dev/api/v2"
+    """Composio v3 REST API client (1-tap hosted OAuth Connect Link + tool execution)."""
+    BASE = "https://backend.composio.dev/api/v3"
 
-    def __init__(self) -> None:
-        self.enabled = bool(COMPOSIO_API_KEY)
+    @property
+    def enabled(self) -> bool:
+        return bool(COMPOSIO_API_KEY)
 
     def _headers(self) -> Dict[str, str]:
-        return {"x-api-key": COMPOSIO_API_KEY}
+        return {"x-api-key": COMPOSIO_API_KEY, "Content-Type": "application/json"}
 
-    def list_connections(self) -> str:
+    def list_connected(self, entity_id: str = "default") -> str:
         if not self.enabled:
-            return "Composio not configured (add COMPOSIO_API_KEY in Render)."
+            return "Composio OFF (COMPOSIO_API_KEY missing)."
         try:
-            st, resp = http_json(f"{self.BASE}/connectedAccounts", headers=self._headers(), timeout=20)
+            st, resp = http_json(
+                f"{self.BASE}/connected_accounts?user_ids={urllib.parse.quote(entity_id)}",
+                headers=self._headers(),
+                timeout=20,
+            )
             if st == 200 and isinstance(resp, dict):
-                items = resp.get("items", [])
+                items = resp.get("items") or []
                 if not items:
                     return "Composio connected, 0 apps linked yet."
-                return "\n".join(f"- {it.get('appName', '?')} ({it.get('status', '?')})" for it in items[:20])
-            return f"Composio status {st}: {str(resp)[:250]}"
+                lines = []
+                for it in items[:25]:
+                    tk = it.get("toolkit")
+                    slug = tk.get("slug", "?") if isinstance(tk, dict) else str(it.get("appName", "?"))
+                    lines.append(f"- {slug} ({it.get('status', '?')})")
+                return "\n".join(lines)
+            return f"Composio v3 status {st}: {str(resp)[:250]}"
         except Exception as e:
             return f"Composio error: {e}"
 
     def connect_app(self, app_name: str, entity_id: str = "default") -> str:
-        """Initiate OAuth connection for an app (e.g. googlesheets, gmail, googlecalendar) and return 1-tap link."""
+        """Create/find Composio v3 Auth Config and generate a 1-tap Hosted OAuth Connect Link."""
         if not self.enabled:
             return "Composio configured nahi hai — pehle Render mein COMPOSIO_API_KEY add karo."
         app = re.sub(r"[^a-z0-9_]", "", app_name.lower().replace(" ", "").replace("-", ""))
-        aliases = {"sheets": "googlesheets", "googlesheet": "googlesheets", "sheet": "googlesheets", "calendar": "googlecalendar", "cal": "googlecalendar", "drive": "googledrive", "mail": "gmail", "email": "gmail", "insta": "instagram", "ig": "instagram", "yt": "youtube", "x": "twitter"}
+        aliases = {
+            "sheets": "googlesheets", "googlesheet": "googlesheets", "sheet": "googlesheets",
+            "calendar": "googlecalendar", "cal": "googlecalendar", "drive": "googledrive",
+            "mail": "gmail", "email": "gmail", "insta": "instagram", "ig": "instagram",
+            "yt": "youtube", "x": "twitter",
+        }
         app = aliases.get(app, app)
         try:
-            # 1) Find or create integration for app
-            st, ints = http_json(f"https://backend.composio.dev/api/v1/integrations?appName={urllib.parse.quote(app)}", headers=self._headers(), timeout=20)
-            int_id = ""
-            if st == 200 and isinstance(ints, dict):
-                items = ints.get("items") or []
+            # 1) Look up existing v3 auth_config for this toolkit
+            ac_id = ""
+            st, acs = http_json(
+                f"{self.BASE}/auth_configs?toolkit_slug={urllib.parse.quote(app)}",
+                headers=self._headers(),
+                timeout=20,
+            )
+            if st == 200 and isinstance(acs, dict):
+                items = acs.get("items") or []
                 if items:
-                    int_id = items[0].get("id", "")
-            if not int_id:
+                    ac_id = items[0].get("id", "")
+
+            # 2) Auto-create Composio-managed v3 auth_config if none exists yet
+            if not ac_id:
                 st_c, created = http_json(
-                    "https://backend.composio.dev/api/v1/integrations",
+                    f"{self.BASE}/auth_configs",
                     method="POST",
                     headers=self._headers(),
-                    payload={"name": f"luffy_{app}", "appName": app, "useComposioAuth": True},
+                    payload={
+                        "toolkit": {"slug": app},
+                        "auth_config": {"type": "use_composio_managed_auth", "name": f"luffy_{app}"},
+                    },
                     timeout=20,
                 )
                 if st_c in (200, 201) and isinstance(created, dict):
-                    int_id = created.get("id", "")
-            if not int_id:
-                return f"Composio integration `{app}` auto-create nahi hui. Directly https://app.composio.dev/apps/{app} khol ke Connect dabaa de."
-            # 2) Initiate connected account to get OAuth redirectUrl
+                    ac_obj = created.get("auth_config")
+                    ac_id = (ac_obj.get("id", "") if isinstance(ac_obj, dict) else "") or created.get("id", "")
+                if not ac_id:
+                    return (
+                        f"Composio v3 auth_config `{app}` auto-create nahi hua (HTTP {st_c}): {str(created)[:240]}\n"
+                        f"Composio dashboard -> Auth Configs mein `{app}` enable karo."
+                    )
+
+            # 3) Generate hosted 1-tap OAuth Connect Link via /api/v3/connected_accounts/link
             st2, conn = http_json(
-                "https://backend.composio.dev/api/v1/connectedAccounts",
+                f"{self.BASE}/connected_accounts/link",
                 method="POST",
                 headers=self._headers(),
-                payload={"integrationId": int_id, "userUuid": entity_id},
+                payload={"auth_config_id": ac_id, "user_id": entity_id},
                 timeout=20,
             )
             if st2 in (200, 201) and isinstance(conn, dict):
-                rurl = conn.get("redirectUrl") or conn.get("connectionUrl") or ""
+                rurl = conn.get("redirect_url") or conn.get("redirectUrl") or ""
                 if rurl:
                     return (
-                        f"1-Tap Connect Link for `{app}`:\n{rurl}\n\n"
-                        "Is link pe tap karke sign-in kar de — connect hote hi mujhe bol dena, main aage ka kaam kar dunga!"
+                        f"1-Tap OAuth Connect Link for `{app}`:\n{rurl}\n\n"
+                        "Is link pe tap karke direct Google/App sign-in kar de — connect hote hi mujhe bol dena!"
                     )
-            return f"Composio connect response ({st2}): {str(conn)[:300]}\nDirect link: https://app.composio.dev/apps/{app}"
+            return f"Composio v3 link failed (HTTP {st2}): {str(conn)[:300]}"
         except Exception as e:
-            return f"Composio connect error: {e}\nDirect link: https://app.composio.dev/apps/{app}"
+            return f"Composio v3 connect error: {e}"
 
     def execute(self, action_name: str, params: Dict[str, Any], entity_id: str = "default") -> str:
         if not self.enabled:
             return "Composio not configured."
         try:
-            payload = {"entityId": entity_id, "input": params}
-            url = f"{self.BASE}/actions/{urllib.parse.quote(action_name)}/execute"
+            slug = action_name.strip().upper().replace(".", "_").replace("-", "_")
+            payload = {"user_id": entity_id, "arguments": params or {}}
+            url = f"{self.BASE}/tools/execute/{urllib.parse.quote(slug)}"
             st, resp = http_json(url, method="POST", headers=self._headers(), payload=payload, timeout=35)
             raw = json.dumps(resp, ensure_ascii=False, indent=2) if isinstance(resp, (dict, list)) else str(resp)
-            return wrap_untrusted(f"composio:{action_name}", rtk_filter(raw, 2500))
+            return wrap_untrusted(f"composio:{slug}", rtk_filter(raw, 2500))
         except Exception as e:
             return f"Composio execute error: {e}"
 
@@ -1222,8 +1268,11 @@ def load_teams() -> Dict[str, Dict[str, Any]]:
         return {}
 
 
-def save_teams(teams: Dict[str, Dict[str, Any]], msg: str = "teams: update") -> None:
-    BRAIN.write("brain/teams.json", json.dumps(teams, indent=2, ensure_ascii=False), msg)
+def save_teams(teams: Dict[str, Dict[str, Any]], msg: str = "teams: update") -> bool:
+    ok = BRAIN.write("brain/teams.json", json.dumps(teams, indent=2, ensure_ascii=False), msg)
+    if not ok:
+        log.error("CRITICAL: Failed to persist brain/teams.json to GitHub after retries!")
+    return ok
 
 
 def org_create_team(name: str, manager_role: str, manager_instructions: str, workers: List[Dict[str, str]]) -> str:
@@ -1248,12 +1297,13 @@ def org_create_team(name: str, manager_role: str, manager_instructions: str, wor
         "workers": clean_workers,
         "updated_at": now_ist_str(),
     }
-    save_teams(teams, f"teams: create {slug}")
+    saved_ok = save_teams(teams, f"teams: create {slug}")
     w_list = ", ".join(w["role"] for w in clean_workers)
+    sync_note = "" if saved_ok else "\n\n⚠️ WARNING: GitHub sync fail ho gaya (3 retries ke baad bhi) — ye team abhi sirf RAM mein hai aur restart pe udd sakti hai! GITHUB_TOKEN check kar lena."
     return (
         f"Team **{teams[slug]['display_name']}** (`{slug}`) ban gayi under **Luffy (Main Boss)**!\n"
         f"- Manager: **{teams[slug]['manager']['role']}**\n"
-        f"- Workers ({len(clean_workers)}): {w_list}"
+        f"- Workers ({len(clean_workers)}): {w_list}{sync_note}"
     )
 
 
