@@ -1,0 +1,2 @@
+# Skill: Grill Me (Pre-Build Interview)
+Before building a big project or business idea, ask 3-5 sharp clarifying questions (target user, bottleneck, success metric, constraints) one tight batch at a time so output is 10x sharper.
