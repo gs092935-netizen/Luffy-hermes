@@ -1,0 +1,2 @@
+# Skill: Clean Agent Handover
+Summarize current state, locked decisions, open blockers, exact next steps, and relevant files into a compact handover doc so another agent/session continues with zero loss.
