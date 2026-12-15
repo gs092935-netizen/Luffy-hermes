@@ -1,4 +1,15 @@
 {
+  "4f67c": {
+    "id": "4f67c",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Bhai mere master tracker me dekhke sabhi leads ko follow up bhej bhejna okay using this skill jo me dunga",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:40 IST",
+    "started_ts": 1797358239.507271
+  },
   "f082c": {
     "id": "f082c",
     "chat_id": "7802477160",
@@ -276,17 +287,5 @@
     "started_at": "2026-12-15 23:14 IST",
     "started_ts": 1797356646.2005692,
     "finished_at": "2026-12-15 23:14 IST"
-  },
-  "0b06a": {
-    "id": "0b06a",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Gmail connect karde",
-    "status": "DONE",
-    "activity": "Generating Composio OAuth connect link",
-    "started_at": "2026-12-15 23:06 IST",
-    "started_ts": 1797356201.776041,
-    "finished_at": "2026-12-15 23:06 IST"
   }
 }
