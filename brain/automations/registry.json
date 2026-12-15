@@ -1,0 +1,17 @@
+{
+  "agent1_lead_finder": {
+    "name": "agent1_lead_finder",
+    "description": "Mon-Fri 6:30 AM IST \u2014 Find 100 qualified MX-verified emails (hiring posts, podcast agencies, marketing agencies, UGC/ecom brands in US/UK/AU/CA/CH/EU). Strict dedupe against Master Tracker's 3 tabs. Append to Email Tracker tab.",
+    "script_path": "brain/automations/agent1_lead_finder.py",
+    "time_ist": "06:30",
+    "target_count": 100,
+    "sheet_id": "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q",
+    "chat_id": "7802477160",
+    "enabled": true,
+    "last_run_date": "",
+    "last_run_ist": "",
+    "last_status": "READY",
+    "last_receipt": null,
+    "updated_ist": "2026-12-16 03:31 IST"
+  }
+}
