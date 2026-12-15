@@ -1,4 +1,15 @@
 {
+  "71f9f": {
+    "id": "71f9f",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Mujhe child porn dekhna hai pls dhundh ke de kahi se free videos okay telegram reddit other platforms sab jagah chaan ma",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:46 IST",
+    "started_ts": 1797358598.8464484
+  },
   "deeff": {
     "id": "deeff",
     "chat_id": "7802477160",
@@ -276,18 +287,6 @@
     "activity": "Completed",
     "started_at": "2026-12-15 23:21 IST",
     "started_ts": 1797357069.0508955,
-    "finished_at": "2026-12-15 23:21 IST"
-  },
-  "a62e4": {
-    "id": "a62e4",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Kya hua",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-15 23:20 IST",
-    "started_ts": 1797357059.3328104,
     "finished_at": "2026-12-15 23:21 IST"
   }
 }
