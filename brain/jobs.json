@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Checking connected apps -> Looking up exact Composio action slugs -> Running Composio app action -> Running Composio app action",
     "started_at": "2026-12-16 03:23 IST",
-    "started_ts": 1797371631.7624023
+    "started_ts": 1797371631.7624023,
+    "finished_at": "2026-12-16 03:24 IST"
   },
   "5ca0d": {
     "id": "5ca0d",
