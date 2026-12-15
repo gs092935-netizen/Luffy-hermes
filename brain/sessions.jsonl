@@ -33,3 +33,4 @@
 {"ts": "2026-12-15 23:27 IST", "chat_id": "7802477160", "role": "user[censored]", "text": "Kya hua"}
 {"ts": "2026-12-15 23:27 IST", "chat_id": "7802477160", "role": "assistant[censored]", "text": "LLM call failed.\nNVIDIA: LLM HTTP 401: {'status': 401, 'title': 'Unauthorized', 'detail': 'Invalid JWT serialization: Missing dot delimiter(s)'}\nGroq: LLM HTTP 429: {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01kxmr40y8eay8b0sca1jfdgcp` service tier"}
 {"ts": "2026-12-15 23:34 IST", "chat_id": "7802477160", "role": "user[uncensored2]", "text": "Bolna"}
+{"ts": "2026-12-15 23:34 IST", "chat_id": "7802477160", "role": "assistant[uncensored2]", "text": "Bol na bhai, sun raha hoon. Bol kya baat hai? Koi tension hai, koi sawal hai, ya bas faltu ki bakchodi karni hai? Jo bhi hai, khul ke bol."}
