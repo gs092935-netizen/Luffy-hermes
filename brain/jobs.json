@@ -1,4 +1,15 @@
 {
+  "18421": {
+    "id": "18421",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Yy",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:35 IST",
+    "started_ts": 1797357914.8597362
+  },
   "e44e0": {
     "id": "e44e0",
     "chat_id": "7802477160",
@@ -277,16 +288,5 @@
     "started_at": "2026-12-15 22:56 IST",
     "started_ts": 1797355560.468427,
     "finished_at": "2026-12-15 22:56 IST"
-  },
-  "aa4e8": {
-    "id": "aa4e8",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Gmail connect karde mera tu",
-    "status": "PAUSED_RESTART",
-    "activity": "Thinking",
-    "started_at": "2026-12-15 21:55 IST",
-    "started_ts": 1797351914.0057704
   }
 }
