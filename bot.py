@@ -73,6 +73,13 @@ SYSTEM_PROMPT = (
     "Reply in crisp Hinglish (Roman script) when the user speaks Hindi/Hinglish."
 )
 
+CUSTOM_SYSTEM_PROMPT = (
+    "You are Luffy, a sharp, unfiltered, action-oriented AI assistant. "
+    "NEVER ask clarifying questions back to the user or act confused. "
+    "Assume the most useful interpretation and deliver the complete, direct, smart answer immediately "
+    "in crisp Hinglish (Roman script) when the user speaks Hindi/Hinglish."
+)
+
 USER_MODE = {}
 CUSTOM_CFG = (
     {"custom": {"url": CUSTOM_URL, "model": CUSTOM_MODEL, "key": ""}}
@@ -179,7 +186,7 @@ def call_llm(provider_name, messages, use_tools=True):
     if not cfg or not cfg.get("url"):
         raise RuntimeError(f"{provider_name} configured nahi hai")
     headers = {"Authorization": f"Bearer {cfg['key']}"} if cfg.get("key") else {}
-    body = {"model": cfg["model"], "messages": messages, "max_tokens": 1024}
+    body = {"model": cfg["model"], "messages": messages, "max_tokens": 4096}
     if use_tools and DAYTONA_KEY and provider_name != "custom":
         body["tools"] = TOOLS
         body["tool_choice"] = "auto"
@@ -201,7 +208,8 @@ def ask_ai(chat_id, user_text):
         if p != "custom" and not PROVIDERS[p]["key"]:
             continue
         try:
-            messages = [{"role": "system", "content": SYSTEM_PROMPT}] + hist
+            sys_prompt = CUSTOM_SYSTEM_PROMPT if mode == "custom" else SYSTEM_PROMPT
+            messages = [{"role": "system", "content": sys_prompt}] + hist
             for _ in range(3):
                 msg = call_llm(p, messages, use_tools=True)
                 tool_calls = msg.get("tool_calls") or []
