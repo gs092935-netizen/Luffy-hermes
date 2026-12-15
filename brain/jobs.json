@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Gmail connect karde",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Generating Composio OAuth connect link",
     "started_at": "2026-12-15 23:06 IST",
-    "started_ts": 1797356201.776041
+    "started_ts": 1797356201.776041,
+    "finished_at": "2026-12-15 23:06 IST"
   },
   "75be6": {
     "id": "75be6",
