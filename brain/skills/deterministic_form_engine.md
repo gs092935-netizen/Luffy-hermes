@@ -1,0 +1,6 @@
+# Skill: Deterministic High-Volume Form & Repeat Automation (Anti-Excuse Engine)
+NEVER use slow LLM clicking loops for daily repetitive tasks (e.g. filling 100 forms/day, scraping leads, updating Google Sheets).
+ALWAYS build a permanent Python script via `create_automation` with this 3-stage pipeline:
+1. DEDUP FIRST IN PYTHON: Fetch existing URLs/IDs from Google Sheet ONCE via Composio v3 API into a Python set() (0.5s, zero duplicates).
+2. PARALLEL FAST EXECUTION: Use ThreadPoolExecutor / async Playwright in Daytona. For Google Forms use direct HTTP POST to `/formResponse`; for Tally/Typeform/web forms use headless Playwright with user autofill profile. Skip CAPTCHA/login-walled forms immediately (record in `blocked_reasons`, never stall).
+3. BATCH UPDATE + MANDATORY RECEIPT: Batch-append submitted rows to Google Sheet, then print exact JSON wrapped in `<<<RECEIPT_JSON>>>` and `<<<END_RECEIPT_JSON>>>` with keys: target, found, skipped_duplicates, submitted, failed, blocked_reasons, sheet_updated, duration_sec.
