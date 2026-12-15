@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Haa",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Generating Composio OAuth connect link",
     "started_at": "2026-12-15 23:27 IST",
-    "started_ts": 1797357443.7412128
+    "started_ts": 1797357443.7412128,
+    "finished_at": "2026-12-15 23:27 IST"
   },
   "0e234": {
     "id": "0e234",
