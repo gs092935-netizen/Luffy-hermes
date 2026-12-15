@@ -16,3 +16,4 @@
 {"ts": "2026-12-15 23:45 IST", "chat_id": "7802477160", "event": "tool:composio_list_apps", "detail": "{}"}
 {"ts": "2026-12-15 23:45 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLESHEETS_LIST_SPREADSHEETS\", \"params\": {}}"}
 {"ts": "2026-12-15 23:45 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLESHEETS_SPREADSHEETS_LIST\", \"params\": {}}"}
+{"ts": "2026-12-15 23:45 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLESHEETS_LIST_FILES\", \"params\": {}}"}
