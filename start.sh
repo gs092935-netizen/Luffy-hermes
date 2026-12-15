@@ -1,8 +1,10 @@
 #!/bin/bash
-set -e
+export MALLOC_ARENA_MAX=2
+export PYTHONUNBUFFERED=1
+export PYTHONDONTWRITEBYTECODE=1
 
 mkdir -p /opt/data /tmp/health
-echo "Luffy Hermes is alive!" > /tmp/health/index.html
+echo "OK" > /tmp/health/index.html
 
 cat > /opt/data/.env <<EOF
 OPENAI_API_KEY=${NVIDIA_API_KEY}
@@ -21,8 +23,14 @@ terminal:
   backend: local
 EOF
 
-PY=$(command -v python3 || echo /opt/hermes/.venv/bin/python3)
-"$PY" -m http.server "${PORT:-10000}" --bind 0.0.0.0 --directory /tmp/health >/dev/null 2>&1 &
+if command -v nc >/dev/null 2>&1; then
+  (while true; do printf 'HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK' | nc -l -p "${PORT:-10000}" -q 1 >/dev/null 2>&1 || sleep 1; done) &
+else
+  PY=$(command -v python3 || echo /opt/hermes/.venv/bin/python3)
+  "$PY" -u -c "import http.server,os; http.server.HTTPServer(('0.0.0.0',int(os.environ.get('PORT',10000))),http.server.SimpleHTTPRequestHandler).serve_forever()" >/dev/null 2>&1 &
+fi
 
 HERMES_BIN=$(command -v hermes || echo /opt/hermes/.venv/bin/hermes)
-exec "$HERMES_BIN" gateway run
+"$HERMES_BIN" gateway run
+echo "HERMES EXITED WITH CODE: $?"
+sleep 30
