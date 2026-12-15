@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Daytonyg haina tere tu browser kar skta hai",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 04:00 IST",
-    "started_ts": 1797373858.350779
+    "started_ts": 1797373858.350779,
+    "finished_at": "2026-12-16 04:01 IST"
   },
   "3d2c0": {
     "id": "3d2c0",
