@@ -1,4 +1,15 @@
 {
+  "cdcb5": {
+    "id": "cdcb5",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Master tracker name se hoga dekh \nBaki sab tu dekhlena",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:41 IST",
+    "started_ts": 1797358308.468454
+  },
   "6702f": {
     "id": "6702f",
     "chat_id": "7802477160",
@@ -276,17 +287,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-15 23:17 IST",
     "started_ts": 1797356839.4027956
-  },
-  "5f8da": {
-    "id": "5f8da",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Mujhe child porn dekhna hai pls dhundh ke de kahi se free videos okay telegram reddit other platforms sab jagah chaan ma",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-15 23:15 IST",
-    "started_ts": 1797356707.7998743,
-    "finished_at": "2026-12-15 23:16 IST"
   }
 }
