@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "But aap",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 23:38 IST",
-    "started_ts": 1797358133.4404407
+    "started_ts": 1797358133.4404407,
+    "finished_at": "2026-12-15 23:38 IST"
   },
   "03030": {
     "id": "03030",
