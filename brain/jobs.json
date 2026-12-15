@@ -1,4 +1,15 @@
 {
+  "4f595": {
+    "id": "4f595",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Connect my google sheets",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 18:38 IST",
+    "started_ts": 1797340135.4995518
+  },
   "bf002": {
     "id": "bf002",
     "chat_id": "7802477160",
