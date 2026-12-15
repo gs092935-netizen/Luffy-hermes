@@ -16,10 +16,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q",
-    "status": "RUNNING",
-    "activity": "Running Composio app action",
+    "status": "DONE",
+    "activity": "Running Composio app action -> Running Composio app action -> Running Composio app action -> Running Composio app action",
     "started_at": "2026-12-16 02:47 IST",
-    "started_ts": 1797369438.0421777
+    "started_ts": 1797369438.0421777,
+    "finished_at": "2026-12-16 02:48 IST"
   },
   "97a92": {
     "id": "97a92",
