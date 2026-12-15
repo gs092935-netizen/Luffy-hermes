@@ -1,0 +1,1 @@
+Break big tasks into: 1. task_plan.md (steps), 2. findings.md (facts/errors), 3. progress.md (status). Update after each step.
