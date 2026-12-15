@@ -188,7 +188,7 @@ def ask_ai(chat_id, user_text):
     if len(hist) > 12:
         hist[:] = hist[-12:]
 
-    order = [mode] + [p for p in ("nvidia", "groq") if p != mode]
+    order = ["custom"] if mode == "custom" else [mode] + [p for p in ("nvidia", "groq") if p != mode]
     errors = []
 
     for p in order:
