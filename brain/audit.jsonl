@@ -18,3 +18,4 @@
 {"ts": "2026-12-15 23:45 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLESHEETS_SPREADSHEETS_LIST\", \"params\": {}}"}
 {"ts": "2026-12-15 23:45 IST", "chat_id": "7802477160", "event": "tool:composio_execute", "detail": "{\"action_name\": \"GOOGLESHEETS_LIST_FILES\", \"params\": {}}"}
 {"ts": "2026-12-16 02:45 IST", "chat_id": "7802477160", "event": "tool:memory_search", "detail": "{\"query\": \"follow up count outreach clients\"}"}
+{"ts": "2026-12-16 02:45 IST", "chat_id": "7802477160", "event": "tool:list_automations", "detail": "{}"}
