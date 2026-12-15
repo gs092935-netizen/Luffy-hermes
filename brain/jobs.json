@@ -1,11 +1,22 @@
 {
+  "d89e2": {
+    "id": "d89e2",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Connect gmail",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 22:56 IST",
+    "started_ts": 1797355560.468427
+  },
   "aa4e8": {
     "id": "aa4e8",
     "chat_id": "7802477160",
     "mode": "censored",
     "profile": "default",
     "prompt": "Gmail connect karde mera tu",
-    "status": "RUNNING",
+    "status": "PAUSED_RESTART",
     "activity": "Thinking",
     "started_at": "2026-12-15 21:55 IST",
     "started_ts": 1797351914.0057704
