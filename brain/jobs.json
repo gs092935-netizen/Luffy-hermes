@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Do this bro",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 03:26 IST",
-    "started_ts": 1797371781.6645908
+    "started_ts": 1797371781.6645908,
+    "finished_at": "2026-12-16 03:26 IST"
   },
   "e35bc": {
     "id": "e35bc",
