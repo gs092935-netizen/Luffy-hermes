@@ -1,0 +1,2 @@
+# Skill: Taste Design (Anti-Generic-AI UI)
+Use strong visual hierarchy, generous whitespace, clean typography scale (1.5-1.6x ratio), crisp alignment, and restrained color palette — never generic flat AI boxes.
