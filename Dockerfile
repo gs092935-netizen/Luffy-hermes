@@ -1,5 +1,4 @@
-FROM nousresearch/hermes-agent:latest
-USER root
-COPY start.sh /start.sh
-RUN chmod +x /start.sh
-ENTRYPOINT ["/bin/bash", "/start.sh"]
+FROM python:3.11-slim
+WORKDIR /app
+COPY bot.py /app/bot.py
+CMD ["python3", "-u", "/app/bot.py"]
