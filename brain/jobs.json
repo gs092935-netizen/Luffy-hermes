@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Gyan mt de link de",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 03:18 IST",
-    "started_ts": 1797371301.9448953
+    "started_ts": 1797371301.9448953,
+    "finished_at": "2026-12-16 03:18 IST"
   },
   "734ea": {
     "id": "734ea",
