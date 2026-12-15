@@ -1,4 +1,15 @@
 {
+  "5ca0d": {
+    "id": "5ca0d",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Mere Master tracker dekh",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 03:23 IST",
+    "started_ts": 1797371581.6951983
+  },
   "17cf6": {
     "id": "17cf6",
     "chat_id": "7802477160",
@@ -279,17 +290,5 @@
     "started_at": "2026-12-15 23:41 IST",
     "started_ts": 1797358274.7617288,
     "finished_at": "2026-12-15 23:41 IST"
-  },
-  "4f67c": {
-    "id": "4f67c",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Bhai mere master tracker me dekhke sabhi leads ko follow up bhej bhejna okay using this skill jo me dunga",
-    "status": "DONE",
-    "activity": "Checking connected apps",
-    "started_at": "2026-12-15 23:40 IST",
-    "started_ts": 1797358239.507271,
-    "finished_at": "2026-12-15 23:40 IST"
   }
 }
