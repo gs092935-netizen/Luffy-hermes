@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Haa",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 03:33 IST",
-    "started_ts": 1797372180.952821
+    "started_ts": 1797372180.952821,
+    "finished_at": "2026-12-16 03:33 IST"
   },
   "dc324": {
     "id": "dc324",
