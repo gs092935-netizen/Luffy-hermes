@@ -38,10 +38,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Bolna",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 23:33 IST",
-    "started_ts": 1797357833.1417973
+    "started_ts": 1797357833.1417973,
+    "finished_at": "2026-12-15 23:34 IST"
   },
   "038be": {
     "id": "038be",
