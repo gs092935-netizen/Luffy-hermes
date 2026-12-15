@@ -1,4 +1,15 @@
 {
+  "dd091": {
+    "id": "dd091",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Sun",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 03:17 IST",
+    "started_ts": 1797371250.0502279
+  },
   "5016c": {
     "id": "5016c",
     "chat_id": "7802477160",
@@ -277,16 +288,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-15 23:35 IST",
     "started_ts": 1797357914.8597362
-  },
-  "e44e0": {
-    "id": "e44e0",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Bolna yarrr",
-    "status": "ERROR",
-    "activity": "Thinking",
-    "started_at": "2026-12-15 23:34 IST",
-    "started_ts": 1797357898.679392
   }
 }
