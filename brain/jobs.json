@@ -1,4 +1,15 @@
 {
+  "35894": {
+    "id": "35894",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "/uncensored",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 03:36 IST",
+    "started_ts": 1797372400.5598493
+  },
   "94095": {
     "id": "94095",
     "chat_id": "7802477160",
@@ -280,17 +291,5 @@
     "started_at": "2026-12-16 02:47 IST",
     "started_ts": 1797369438.0421777,
     "finished_at": "2026-12-16 02:48 IST"
-  },
-  "97a92": {
-    "id": "97a92",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Meri sheets se tracker nikal pehle",
-    "status": "DONE",
-    "activity": "Checking connected apps",
-    "started_at": "2026-12-16 02:46 IST",
-    "started_ts": 1797369364.9053783,
-    "finished_at": "2026-12-16 02:46 IST"
   }
 }
