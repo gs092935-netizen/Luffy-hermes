@@ -21,6 +21,33 @@ model:
   base_url: https://integrate.api.nvidia.com/v1
 terminal:
   backend: local
+platforms:
+  telegram:
+    enabled: true
+  discord:
+    enabled: false
+  slack:
+    enabled: false
+  whatsapp:
+    enabled: false
+  signal:
+    enabled: false
+  matrix:
+    enabled: false
+  teams:
+    enabled: false
+  feishu:
+    enabled: false
+  dingtalk:
+    enabled: false
+  wecom:
+    enabled: false
+  mattermost:
+    enabled: false
+  irc:
+    enabled: false
+  sms:
+    enabled: false
 EOF
 
 if command -v nc >/dev/null 2>&1; then
