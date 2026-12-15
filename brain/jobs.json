@@ -1,11 +1,22 @@
 {
+  "09643": {
+    "id": "09643",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Bhai sun",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 21:54 IST",
+    "started_ts": 1797351899.27868
+  },
   "00df8": {
     "id": "00df8",
     "chat_id": "7802477160",
     "mode": "censored",
     "profile": "default",
     "prompt": "Composio ke through kar sheets connect",
-    "status": "RUNNING",
+    "status": "PAUSED_RESTART",
     "activity": "Thinking",
     "started_at": "2026-12-15 18:39 IST",
     "started_ts": 1797340191.1834311
