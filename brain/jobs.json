@@ -1,4 +1,15 @@
 {
+  "9a6e2": {
+    "id": "9a6e2",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Ha banana",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 03:33 IST",
+    "started_ts": 1797372214.2716603
+  },
   "6194c": {
     "id": "6194c",
     "chat_id": "7802477160",
@@ -280,17 +291,5 @@
     "started_at": "2026-12-16 02:45 IST",
     "started_ts": 1797369344.7969255,
     "finished_at": "2026-12-16 02:46 IST"
-  },
-  "26081": {
-    "id": "26081",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Kitne follow up kiye abhi tak",
-    "status": "DONE",
-    "activity": "Recalling memory -> Checking saved deterministic automations",
-    "started_at": "2026-12-16 02:45 IST",
-    "started_ts": 1797369311.9432364,
-    "finished_at": "2026-12-16 02:45 IST"
   }
 }
