@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Hyy",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-15 23:21 IST",
-    "started_ts": 1797357069.0508955
+    "started_ts": 1797357069.0508955,
+    "finished_at": "2026-12-15 23:21 IST"
   },
   "a62e4": {
     "id": "a62e4",
