@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "\u200b/setcustom2 [https://jqjum-34-145-219-135.free.pinggy.net/v1/chat/completions](https://jqjum-34-145-219-135.free.pinggy",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 02:51 IST",
-    "started_ts": 1797369662.7467282
+    "started_ts": 1797369662.7467282,
+    "finished_at": "2026-12-16 02:51 IST"
   },
   "1077e": {
     "id": "1077e",
