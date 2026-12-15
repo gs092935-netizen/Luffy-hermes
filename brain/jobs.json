@@ -1,4 +1,15 @@
 {
+  "cc810": {
+    "id": "cc810",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Bhai sun",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:34 IST",
+    "started_ts": 1797357881.2298908
+  },
   "b5787": {
     "id": "b5787",
     "chat_id": "7802477160",
@@ -276,17 +287,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-15 18:39 IST",
     "started_ts": 1797340191.1834311
-  },
-  "4f595": {
-    "id": "4f595",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Connect my google sheets",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-15 18:38 IST",
-    "started_ts": 1797340135.4995518,
-    "finished_at": "2026-12-15 18:38 IST"
   }
 }
