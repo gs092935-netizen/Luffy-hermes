@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "1. /setcustom2 [https://jqjum-34-145-219-135.free.pinggy.net/v1/chat/completions](https://jqjum-34-145-219-135.free.ping",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 02:50 IST",
-    "started_ts": 1797369643.035653
+    "started_ts": 1797369643.035653,
+    "finished_at": "2026-12-16 02:50 IST"
   },
   "73f9a": {
     "id": "73f9a",
