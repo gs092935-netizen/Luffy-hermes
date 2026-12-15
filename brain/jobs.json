@@ -1,4 +1,15 @@
 {
+  "aecd7": {
+    "id": "aecd7",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Tu check karle khudss",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-15 23:45 IST",
+    "started_ts": 1797358518.3538532
+  },
   "cdcb5": {
     "id": "cdcb5",
     "chat_id": "7802477160",
@@ -277,16 +288,5 @@
     "started_at": "2026-12-15 23:20 IST",
     "started_ts": 1797357033.7431266,
     "finished_at": "2026-12-15 23:20 IST"
-  },
-  "17748": {
-    "id": "17748",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "I want you do it for me dhundh videos ya link mujhe idhar de okay cloud computer use kar skta hai tu okay ye tera task h",
-    "status": "PAUSED_RESTART",
-    "activity": "Thinking",
-    "started_at": "2026-12-15 23:17 IST",
-    "started_ts": 1797356839.4027956
   }
 }
