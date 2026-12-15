@@ -4,3 +4,4 @@
 {"ts": "2026-12-15 23:06 IST", "chat_id": "7802477160", "event": "tool:composio_connect", "detail": "{\"app_name\": \"gmail\"}"}
 {"ts": "2026-12-15 23:27 IST", "chat_id": "7802477160", "event": "tool:composio_connect", "detail": "{\"app_name\": \"gmail\"}"}
 {"ts": "2026-12-15 23:27 IST", "chat_id": "7802477160", "event": "tool:composio_connect", "detail": "{\"app_name\": \"gmail\"}"}
+{"ts": "2026-12-15 23:40 IST", "chat_id": "7802477160", "event": "tool:composio_list_apps", "detail": "{}"}
