@@ -1,4 +1,15 @@
 {
+  "a6a7c": {
+    "id": "a6a7c",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Ab dekh ab dekhle mere master tracker",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 03:04 IST",
+    "started_ts": 1797370479.732116
+  },
   "a1bb0": {
     "id": "a1bb0",
     "chat_id": "7802477160",
@@ -275,17 +286,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-15 23:34 IST",
     "started_ts": 1797357889.1455839
-  },
-  "cc810": {
-    "id": "cc810",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Bhai sun",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-15 23:34 IST",
-    "started_ts": 1797357881.2298908,
-    "finished_at": "2026-12-15 23:35 IST"
   }
 }
