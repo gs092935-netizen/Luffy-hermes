@@ -289,10 +289,14 @@ def handle_message(msg):
         except Exception as e:
             send_text(chat_id, f"Daytona error: {e}")
         return
-    if text == "/uncensored" or text == "/mode custom":
+    if text == "/censored":
+        USER_MODE[chat_id] = "nvidia"
+        send_text(chat_id, "Censored mode ON (NVIDIA + Groq + Daytona tools)")
+        return
+    if text in ("/uncensored1", "/uncensored", "/mode custom"):
         if "custom" in CUSTOM_CFG and CUSTOM_CFG["custom"].get("url"):
             USER_MODE[chat_id] = "custom"
-            send_text(chat_id, f"Uncensored mode ON: {CUSTOM_CFG['custom']['model']}")
+            send_text(chat_id, f"Uncensored 1 ON: {CUSTOM_CFG['custom']['model']}")
         else:
             send_text(chat_id, "Pehle /mode custom <url> <model> bhej ya Render me CUSTOM_API_URL set kar.")
         return
@@ -306,7 +310,7 @@ def handle_message(msg):
             USER_MODE[chat_id] = "custom"
             send_text(chat_id, f"Custom mode set: {parts[3]}")
         else:
-            send_text(chat_id, "Use: /mode nvidia | /mode groq | /uncensored | /mode custom <url> <model>")
+            send_text(chat_id, "Use: /mode nvidia | /mode groq | /censored | /uncensored1 | /mode custom <url> <model>")
         return
 
     try:
