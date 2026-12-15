@@ -50,3 +50,4 @@
 {"ts": "2026-12-16 03:30 IST", "chat_id": "7802477160", "event": "tool:fetch_web", "detail": "{\"url\": \"https://github.com/w4seemdev/Auto-Fill-Forms\"}"}
 {"ts": "2026-12-16 03:30 IST", "chat_id": "7802477160", "event": "tool:fetch_web", "detail": "{\"url\": \"https://github.com/nabilW/Email-Scraping\"}"}
 {"ts": "2026-12-16 03:30 IST", "chat_id": "7802477160", "event": "tool:vault_write", "detail": "{\"path\": \"brain/skills/cold_email_skill.md\", \"content\": \"# Cold Email Skill (from Zubair-hussain/cold-email-skill)\\n\\n## Core Philosophy\\n- You don't win by writing better emails. You win by being rel"}
+{"ts": "2026-12-16 03:30 IST", "chat_id": "7802477160", "event": "tool:vault_write", "detail": "{\"path\": \"brain/skills/lead_finder_skill.md\", \"content\": \"# Lead Finder Skill (from Samyrrrrrr990/openleads)\\n\\n## Core Philosophy\\n- Give it your website/offer, get your customers.\\n- Open-source lea"}
