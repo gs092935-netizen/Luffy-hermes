@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Kitne follow up kiye abhi tak",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Recalling memory -> Checking saved deterministic automations",
     "started_at": "2026-12-16 02:45 IST",
-    "started_ts": 1797369311.9432364
+    "started_ts": 1797369311.9432364,
+    "finished_at": "2026-12-16 02:45 IST"
   },
   "71f9f": {
     "id": "71f9f",
