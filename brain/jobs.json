@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Ha banana",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 03:33 IST",
-    "started_ts": 1797372214.2716603
+    "started_ts": 1797372214.2716603,
+    "finished_at": "2026-12-16 03:33 IST"
   },
   "6194c": {
     "id": "6194c",
