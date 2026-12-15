@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Tu link dedena connect ke liye",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Generating Composio OAuth connect link",
     "started_at": "2026-12-15 22:56 IST",
-    "started_ts": 1797355584.4440663
+    "started_ts": 1797355584.4440663,
+    "finished_at": "2026-12-15 22:56 IST"
   },
   "d89e2": {
     "id": "d89e2",
