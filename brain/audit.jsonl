@@ -56,3 +56,4 @@
 {"ts": "2026-12-16 03:31 IST", "chat_id": "7802477160", "event": "tool:composio_list_apps", "detail": "{}"}
 {"ts": "2026-12-16 03:31 IST", "chat_id": "7802477160", "event": "tool:composio_search_actions", "detail": "{\"app_name\": \"googlesheets\", \"query\": \"read write spreadsheet values\"}"}
 {"ts": "2026-12-16 03:31 IST", "chat_id": "7802477160", "event": "tool:create_automation", "detail": "{\"name\": \"agent1_lead_finder\", \"description\": \"Mon-Fri 6:30 AM IST — Find 100 qualified MX-verified emails (hiring posts, podcast agencies, marketing agencies, UGC/ecom brands in US/UK/AU/CA/CH/EU). S"}
+{"ts": "2026-12-16 03:31 IST", "chat_id": "7802477160", "event": "automation_create", "detail": "agent1_lead_finder @ 06:30 IST (target=100)"}
