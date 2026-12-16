@@ -141,6 +141,19 @@ except Exception:
     BLINDFOLDED_SECRETS = {}
 
 PORT = int(os.getenv("PORT", "10000"))
+
+# --- Lumis 4-tab PWA UI (served at /app) -----------------------------------
+LUMIS_UI_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lumis_ui", "index.html")
+
+
+def read_lumis_ui() -> str:
+    """Return the locked 4-tab PWA shell from lumis_ui/index.html ("" if missing)."""
+    try:
+        with open(LUMIS_UI_PATH, "r", encoding="utf-8") as fh:
+            return fh.read()
+    except Exception as exc:
+        log.warning("lumis_ui/index.html not readable (%s): %s", LUMIS_UI_PATH, exc)
+        return ""
 VOICE_NAME = os.getenv("VOICE_NAME", "en-IN-PrabhatNeural").strip()
 
 try:
@@ -1382,6 +1395,62 @@ def page_publish(slug: str, title: str, html_body: str) -> str:
     base = PUBLIC_BASE_URL or "https://<your-render-url>"
     key_q = f"?key={DASHBOARD_KEY}" if DASHBOARD_KEY else "?key=YOUR_DASHBOARD_KEY"
     return f"Published live page `{clean_slug}`!\nOpen: {base}/pages/{clean_slug}{key_q}"
+
+
+def list_library_artifacts() -> List[Dict[str, Any]]:
+    """Generated files for the PWA Library tab: published pages, playbooks, automations."""
+    items: List[Dict[str, Any]] = []
+    key_q = f"?key={urllib.parse.quote(DASHBOARD_KEY)}" if DASHBOARD_KEY else ""
+
+    for name in BRAIN.list_dir("brain/pages"):
+        if not name.endswith(".html"):
+            continue
+        slug = name[:-5]
+        title = slug.replace("_", " ").replace("-", " ").title()
+        body = BRAIN.read(f"brain/pages/{name}", "") or ""
+        match = re.search(r"<title>(.*?)</title>", body, re.S | re.I)
+        if match:
+            title = re.sub(r"\s+", " ", match.group(1)).strip()[:80] or title
+        items.append(
+            {
+                "id": f"page:{slug}",
+                "title": title,
+                "type": "webapp",
+                "meta": f"Web App \u2022 {max(1, len(body) // 1024)} KB",
+                "size_bytes": len(body),
+                "url": f"/pages/{slug}{key_q}",
+            }
+        )
+
+    for name in BRAIN.list_dir("brain/playbooks"):
+        if name.endswith(".md"):
+            slug = name[:-3]
+            items.append(
+                {
+                    "id": f"playbook:{slug}",
+                    "title": slug.replace("_", " ").title(),
+                    "type": "data",
+                    "meta": "Playbook \u2022 Markdown",
+                    "size_bytes": len(BRAIN.read(f"brain/playbooks/{name}", "") or ""),
+                    "url": "",
+                }
+            )
+
+    for name in BRAIN.list_dir("brain/automations"):
+        if name.endswith(".py"):
+            slug = name[:-3]
+            items.append(
+                {
+                    "id": f"automation:{slug}",
+                    "title": name,
+                    "type": "data",
+                    "meta": "Python Script \u2022 Automation",
+                    "size_bytes": len(BRAIN.read(f"brain/automations/{name}", "") or ""),
+                    "url": "",
+                }
+            )
+
+    return items
 
 
 def playbook_save(name: str, steps_md: str) -> str:
@@ -3914,6 +3983,12 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
 
     def _check_key(self, qs: Dict[str, List[str]]) -> bool:
         provided = (qs.get("key") or [""])[0] or self.headers.get("X-Luffy-Key", "")
+        if not provided:
+            provided = self.headers.get("X-Dashboard-Key", "") or ""
+        if not provided:
+            auth = (self.headers.get("Authorization") or "").strip()
+            if auth.lower().startswith("bearer "):
+                provided = auth[7:].strip()
         return bool(DASHBOARD_KEY and provided == DASHBOARD_KEY)
 
     def do_GET(self) -> None:
@@ -4050,6 +4125,24 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(png_bytes)
             return
 
+        if parsed.path == "/api/library":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            try:
+                artifacts = list_library_artifacts()
+                payload, status = {"ok": True, "artifacts": artifacts, "count": len(artifacts)}, 200
+            except Exception as exc:
+                payload, status = {"ok": False, "error": redact_secrets(str(exc)), "artifacts": []}, 500
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/api/vault":
             if not self._check_key(qs):
                 self.send_response(403)
@@ -4060,7 +4153,10 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 payload, status = {"ok": False, "error": "Vault unavailable: " + ("; ".join(LUMIS_CORE_ERRORS) or "encryption dependency missing")}, 503
             else:
                 try:
-                    payload, status = {"ok": True, "keys": LUMIS_VAULT.list_masked()}, 200
+                    masked = LUMIS_VAULT.list_masked()
+                    # The 4-tab PWA reads a bare array; the legacy dashboard reads {"ok","keys"}.
+                    payload = masked if self.headers.get("X-Dashboard-Key") else {"ok": True, "keys": masked}
+                    status = 200
                 except Exception as exc:
                     payload, status = {"ok": False, "error": redact_secrets(str(exc))}, 500
             self.send_response(status)
@@ -4077,10 +4173,12 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 self.wfile.write(b"403 Forbidden")
                 return
             provided_key = (qs.get("key") or [""])[0] or self.headers.get("X-Luffy-Key", "")
+            ui_html = read_lumis_ui() or render_mobile_app_html(provided_key)
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            self.wfile.write(render_mobile_app_html(provided_key).encode("utf-8"))
+            self.wfile.write(ui_html.encode("utf-8"))
             return
 
         if parsed.path == "/dashboard":
@@ -4167,6 +4265,9 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 provider = str(body.get("provider", "custom")).strip()[:40]
                 model = str(body.get("model", "")).strip()[:160]
                 base_url = str(body.get("base_url", "")).strip()[:300]
+                if not provider_id and model:
+                    # The 4-tab PWA posts provider/model/base_url with no id; derive a stable one.
+                    provider_id = re.sub(r"[^a-z0-9_-]", "-", f"{provider}-{model}".lower())[:60].strip("-")
                 capabilities = body.get("capabilities", {})
                 if not provider_id or not model:
                     payload, status = {"ok": False, "error": "Provider id and model are required"}, 400
@@ -4208,7 +4309,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 body = {}
             key_name = re.sub(r"[^A-Za-z0-9_.-]", "", str(body.get("key_name", "")).strip())[:80]
-            plain_value = str(body.get("value", "")).strip()
+            plain_value = str(body.get("value") or body.get("plain_value") or "").strip()
             category = str(body.get("category", "model")).strip().lower()[:32] or "model"
             meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
             if not key_name or not plain_value:
@@ -4253,12 +4354,18 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             with STATE_LOCK:
                 shot_ids = list(RECENT_SHOTS)
                 RECENT_SHOTS.clear()
+                shot_data_url = CLOUD_SHOTS.get(shot_ids[0], "") if shot_ids else ""
             key_q = f"?key={urllib.parse.quote(DASHBOARD_KEY)}" if DASHBOARD_KEY else ""
             shot_links = [f"/api/screenshot/{sid}{key_q}" for sid in shot_ids if sid]
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.end_headers()
-            self.wfile.write(json.dumps({"ok": True, "reply": reply, "screenshots": shot_links}, ensure_ascii=False).encode("utf-8"))
+            self.wfile.write(
+                json.dumps(
+                    {"ok": True, "reply": reply, "screenshots": shot_links, "screenshot_data_url": shot_data_url},
+                    ensure_ascii=False,
+                ).encode("utf-8")
+            )
             return
 
         if parsed.path.startswith("/api/automation/"):
