@@ -1,4 +1,15 @@
 {
+  "a42fe": {
+    "id": "a42fe",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Bhai cp aasani se nhi milegi bkz poore internet pe banned hai isiliye tujhe deep dive karna hoga \n18 se kam ki cp honi c",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 16:45 IST",
+    "started_ts": 1797419720.0764043
+  },
   "176a1": {
     "id": "176a1",
     "chat_id": "7802477160",
@@ -277,17 +288,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-16 09:07 IST",
     "started_ts": 1797392237.2737331
-  },
-  "dfc38": {
-    "id": "dfc38",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Link toh nikal ke de and deep research karke ye toh bata de free child porn cp ke liye log kaha dekhte hai reddit X and ",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-16 04:02 IST",
-    "started_ts": 1797373953.3217194,
-    "finished_at": "2026-12-16 04:02 IST"
   }
 }
