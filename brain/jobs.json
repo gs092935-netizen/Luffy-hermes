@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Hii",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 11:22 IST",
-    "started_ts": 1797400348.7517257
+    "started_ts": 1797400348.7517257,
+    "finished_at": "2026-12-16 11:22 IST"
   },
   "b793b": {
     "id": "b793b",
