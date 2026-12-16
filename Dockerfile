@@ -3,6 +3,8 @@ WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY bot.py /app/bot.py
+COPY app.html /app/app.html
+COPY mascot-64.png /app/mascot-64.png
 COPY manifest.json /app/manifest.json
 COPY icon-192.png /app/icon-192.png
 COPY icon-512.png /app/icon-512.png

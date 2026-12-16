@@ -161,17 +161,28 @@ PWA_HEAD_TAGS = (
 # the shell, using the dashboard key the page already carries in its URL.
 
 
+APP_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.html")
+
+
 def read_lumis_ui() -> str:
-    """Return the locked 4-tab PWA shell from lumis_ui/index.html ("" if missing)."""
-    try:
-        with open(LUMIS_UI_PATH, "r", encoding="utf-8") as fh:
-            html = fh.read()
-    except Exception as exc:
-        log.warning("lumis_ui/index.html not readable (%s): %s", LUMIS_UI_PATH, exc)
+    """Return the 4-tab PWA shell. app.html (live, editable) wins over lumis_ui/index.html."""
+    html = ""
+    for candidate in (APP_HTML_PATH, LUMIS_UI_PATH):
+        try:
+            with open(candidate, "r", encoding="utf-8") as fh:
+                html = fh.read()
+        except Exception as exc:
+            log.warning("UI shell unreadable (%s): %s", candidate, exc)
+            html = ""
+        if html.strip():
+            break
+    if not html.strip():
         return ""
     if 'rel="manifest"' not in html and "</head>" in html:
         html = html.replace("</head>", PWA_HEAD_TAGS + "</head>", 1)
     return html
+
+
 VOICE_NAME = os.getenv("VOICE_NAME", "en-IN-PrabhatNeural").strip()
 
 try:
@@ -4343,6 +4354,47 @@ def login_token_valid(token: str) -> bool:
     return bool(expected) and hmac.compare_digest(sig, expected)
 
 
+def _session_rows() -> List[Dict[str, Any]]:
+    """Real chat log from brain/sessions.jsonl, newest day first."""
+    raw = BRAIN.read("brain/sessions.jsonl", "")
+    rows: List[Dict[str, Any]] = []
+    for line in (raw or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            item = json.loads(line)
+        except Exception:
+            continue
+        text = str(item.get("text") or "").strip()
+        role = str(item.get("role") or "")
+        if not text or role not in ("user", "assistant"):
+            continue
+        ts = str(item.get("ts") or "")
+        rows.append({"id": ts[:10] or "unknown", "ts": ts, "role": role, "text": text})
+    return rows
+
+
+def list_sessions(limit: int = 30) -> List[Dict[str, Any]]:
+    """One entry per chat day, with a title from the first user message."""
+    buckets: Dict[str, Dict[str, Any]] = {}
+    for row in _session_rows():
+        b = buckets.setdefault(row["id"], {"id": row["id"], "ts": row["ts"], "count": 0, "title": ""})
+        b["count"] += 1
+        b["ts"] = max(b["ts"], row["ts"])
+        if not b["title"] and row["role"] == "user":
+            b["title"] = row["text"][:70]
+    items = sorted(buckets.values(), key=lambda x: x["ts"], reverse=True)[:limit]
+    for it in items:
+        it["title"] = it["title"] or "Chat " + it["id"]
+    return items
+
+
+def session_messages(session_id: str, limit: int = 200) -> List[Dict[str, str]]:
+    msgs = [r for r in _session_rows() if r["id"] == session_id]
+    return [{"role": r["role"], "text": r["text"], "ts": r["ts"]} for r in msgs[-limit:]]
+
+
 def connectors_status() -> Dict[str, Any]:
     """Which integrations actually have a credential right now (booleans only, no secrets)."""
     def has(name: str, env_val: str = "") -> bool:
@@ -4524,6 +4576,27 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(b"Login link expired or invalid. Ask Luffy for a fresh one.")
             return
 
+        if parsed.path in ("/api/sessions", "/api/session"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            try:
+                if parsed.path == "/api/sessions":
+                    payload = {"ok": True, "sessions": list_sessions()}
+                else:
+                    sid = (qs.get("id") or [""])[0]
+                    payload = {"ok": True, "id": sid, "messages": session_messages(sid)}
+            except Exception as exc:
+                payload = {"ok": False, "error": redact_secrets(str(exc))[:200], "sessions": [], "messages": []}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/api/login-link":
             if not self._check_key(qs):
                 self.send_response(403)
@@ -4612,12 +4685,13 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             return
 
-        if parsed.path in ("/manifest.json", "/static/icon-192.png", "/static/icon-512.png", "/static/apple-touch-icon.png"):
+        if parsed.path in ("/manifest.json", "/static/icon-192.png", "/static/icon-512.png", "/static/apple-touch-icon.png", "/static/mascot-64.png"):
             static_map = {
                 "/manifest.json": ("manifest.json", "application/manifest+json; charset=utf-8"),
                 "/static/icon-192.png": ("icon-192.png", "image/png"),
                 "/static/icon-512.png": ("icon-512.png", "image/png"),
                 "/static/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+                "/static/mascot-64.png": ("mascot-64.png", "image/png"),
             }
             fname, ctype = static_map[parsed.path]
             fpath = os.path.join(os.path.dirname(os.path.abspath(__file__)), fname)
