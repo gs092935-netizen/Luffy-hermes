@@ -48,6 +48,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
 
 try:
+    from lumis_core import LumisStateStore
+except Exception:
+    LumisStateStore = None
+
+try:
     import edge_tts
 except Exception:
     edge_tts = None
@@ -137,6 +142,14 @@ except Exception:
 
 PORT = int(os.getenv("PORT", "10000"))
 VOICE_NAME = os.getenv("VOICE_NAME", "en-IN-PrabhatNeural").strip()
+
+try:
+    LUMIS_STORE = LumisStateStore() if LumisStateStore else None
+except Exception as _store_error:
+    LUMIS_STORE = None
+    log_store_error = str(_store_error)
+else:
+    log_store_error = ""
 
 # Guardrails & Caps
 MAX_AGENT_TURNS = 8
@@ -3568,6 +3581,8 @@ def app_snapshot() -> Dict[str, Any]:
     with STATE_LOCK:
         jobs = sorted(ACTIVE_JOBS.values(), key=lambda x: x.get("started_ts", 0), reverse=True)[:20]
         job_rows = [{k: j.get(k, "") for k in ("id", "status", "prompt", "activity", "started_at", "finished_at")} for j in jobs]
+    workspaces = LUMIS_STORE.list_workspaces() if LUMIS_STORE else []
+    providers = LUMIS_STORE.list_providers() if LUMIS_STORE else []
     return {
         "ok": True,
         "version": VERSION,
@@ -3583,6 +3598,7 @@ def app_snapshot() -> Dict[str, Any]:
         "vault": {"raw": len(BRAIN.list_dir("brain/vault/raw")), "wiki": len(BRAIN.list_dir("brain/vault/wiki")),
                   "daily": len(BRAIN.list_dir("brain/vault/daily")), "projects": len(BRAIN.list_dir("brain/vault/projects"))},
         "skills": BRAIN.list_dir("brain/skills")[:40],
+        "state_store": {"enabled": bool(LUMIS_STORE), "workspaces": len(workspaces), "providers": len(providers)},
     }
 
 
@@ -3692,6 +3708,39 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(app_snapshot(), ensure_ascii=False).encode("utf-8"))
             return
 
+        if parsed.path == "/api/workspaces":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            payload = {"ok": True, "workspaces": LUMIS_STORE.list_workspaces() if LUMIS_STORE else []}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
+        if parsed.path == "/api/settings":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            payload = {
+                "ok": True,
+                "settings": {
+                    "theme": LUMIS_STORE.get_setting("theme", "obsidian") if LUMIS_STORE else "obsidian",
+                    "workspace": LUMIS_STORE.get_setting("workspace", "personal") if LUMIS_STORE else "personal",
+                },
+                "persistent": bool(LUMIS_STORE),
+            }
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/app":
             if not self._check_key(qs):
                 self.send_response(403)
@@ -3742,6 +3791,41 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path in ("/api/settings", "/api/workspaces"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(min(length, 32768)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw or "{}")
+            except Exception:
+                body = {}
+            if not LUMIS_STORE:
+                payload = {"ok": False, "error": "Persistent state store unavailable"}
+                status = 503
+            elif parsed.path == "/api/settings":
+                allowed = {"theme", "workspace"}
+                for key in allowed:
+                    if key in body and isinstance(body[key], str) and len(body[key]) <= 80:
+                        LUMIS_STORE.set_setting(key, body[key])
+                payload, status = {"ok": True, "settings": {"theme": LUMIS_STORE.get_setting("theme", "obsidian"), "workspace": LUMIS_STORE.get_setting("workspace", "personal")}}, 200
+            else:
+                wid = re.sub(r"[^a-z0-9_-]", "", str(body.get("id", "")).lower())[:40]
+                name = str(body.get("name", "")).strip()[:80]
+                description = str(body.get("description", "")).strip()[:200]
+                if not wid or not name:
+                    payload, status = {"ok": False, "error": "Workspace id and name are required"}, 400
+                else:
+                    LUMIS_STORE.upsert_workspace(wid, name, description)
+                    payload, status = {"ok": True, "workspaces": LUMIS_STORE.list_workspaces()}, 200
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
         if parsed.path == "/api/chat":
             if not self._check_key(qs):
                 self.send_response(403)
