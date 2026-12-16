@@ -113,6 +113,47 @@ def last_error() -> str:
     return _last_error
 
 
+_HOSTADDR: Dict[str, str] = {}
+
+
+def _ipv4_hostaddr() -> str:
+    """Resolve the database host to an IPv4 address.
+
+    Render's free instances have no IPv6 egress while Neon's hostname answers
+    with AAAA records first, so libpq reports "Network is unreachable". Pinning
+    hostaddr to the IPv4 address keeps TLS/SNI on the real hostname while the
+    socket goes over IPv4.
+    """
+    import socket
+    from urllib.parse import urlparse
+
+    host = urlparse(_dsn()).hostname or ""
+    if not host:
+        return ""
+    if host in _HOSTADDR:
+        return _HOSTADDR[host]
+    addr = ""
+    try:
+        infos = socket.getaddrinfo(host, 5432, socket.AF_INET, socket.SOCK_STREAM)
+        if infos:
+            addr = infos[0][4][0]
+    except Exception:
+        addr = ""
+    _HOSTADDR[host] = addr
+    return addr
+
+
+def _connect_kwargs() -> Dict[str, Any]:
+    kwargs: Dict[str, Any] = {
+        "connect_timeout": CONNECT_TIMEOUT,
+        "row_factory": dict_row,
+    }
+    addr = _ipv4_hostaddr()
+    if addr:
+        kwargs["hostaddr"] = addr
+    return kwargs
+
+
 def _server_options() -> str:
     """statement_timeout for every session, keeping any options already in the URL."""
     from urllib.parse import parse_qs, urlparse
@@ -124,13 +165,14 @@ def _server_options() -> str:
 
 @contextmanager
 def _connection():
-    conn = psycopg.connect(
-        _dsn(),
-        connect_timeout=CONNECT_TIMEOUT,
-        row_factory=dict_row,
-        options=_server_options(),
-    )
+    conn = psycopg.connect(_dsn(), **_connect_kwargs())
     try:
+        try:
+            # Neon's pooler rejects statement_timeout as a startup option, so set
+            # it per session instead (a plain statement the pooler accepts).
+            conn.execute("SET statement_timeout = %d" % STATEMENT_TIMEOUT_MS)
+        except Exception:
+            pass
         yield conn
         conn.commit()
     except Exception:
