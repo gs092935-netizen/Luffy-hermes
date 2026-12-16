@@ -86,7 +86,7 @@ asyncio.run(main())
             "Content-Type": "application/json",
         }
         exec_payload = {
-            "command": f"DISPLAY=:99 python3 -c {json.dumps(remote_script)}",
+            "command": f"(pgrep -x Xvfb >/dev/null || (Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &)); sleep 1; DISPLAY=:99 python3 -c {json.dumps(remote_script)}",
         }
 
         target_url = f"{cfg['api_url']}/toolbox/{cfg['workspace_id']}/toolbox/process/execute"
@@ -107,4 +107,5 @@ asyncio.run(main())
             "text": parsed.get("text", ""),
             "screenshot_data_url": f"data:image/png;base64,{parsed.get('screenshot_b64', '')}",
         }
+
 
