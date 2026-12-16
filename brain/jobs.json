@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Web search pe kaise milenge yarr dark web par dekh",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Searching the live internet -> Running command on Daytona cloud computer -> Running command on Daytona cloud computer -> Searching the live internet",
     "started_at": "2026-12-16 11:42 IST",
-    "started_ts": 1797401556.4694817
+    "started_ts": 1797401556.4694817,
+    "finished_at": "2026-12-16 11:50 IST"
   },
   "14126": {
     "id": "14126",
