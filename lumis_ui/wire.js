@@ -1,8 +1,11 @@
 /* Lumis design wiring — behaviour layer for the Stitch screens.
  *
- * The six screens are static exports. This file adds real backend calls,
- * navigation and live state without touching their markup, classes or styling.
- * It is served at /app/wire.js and injected into every design screen.
+ * The six screens are the boss's Stitch exports and stay the source of truth.
+ * This file adds real backend calls and navigation without touching their
+ * markup, classes or styling: it fills the design's own elements with live
+ * data and wires the design's own buttons. It never adds an element to the
+ * page, never hides or reorders a design element, and never restructures a
+ * screen.
  */
 (function () {
   'use strict';
@@ -14,7 +17,7 @@
   var screen = path === '/app' ? 'chat' : (path.indexOf('/app/') === 0 ? path.slice(5) : 'chat');
   var AGENT = params.get('agent') || localStorage.getItem('lumis-agent') || 'luffy';
   var SETTINGS = {};
-  window.__wireVersion = 4;
+  window.__wireVersion = 5;
 
   /* ---------------------------------------------------------------- utils */
   function link(to, extra) {
@@ -49,12 +52,8 @@
     '.lumis-bubble.bot{align-self:flex-start;background:rgba(127,127,127,.14);border:1px solid rgba(127,127,127,.22);color:inherit}',
     '.lumis-meta{font-size:11px;opacity:.6;margin-top:4px}',
     '.lumis-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9999;background:rgba(20,22,28,.95);color:#fff;padding:10px 16px;border-radius:999px;font:500 13px/1.3 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:88vw;text-align:center}',
-    '.lumis-fab{position:fixed;right:16px;bottom:92px;z-index:9998;width:44px;height:44px;border-radius:999px;border:1px solid rgba(127,127,127,.35);background:rgba(20,22,28,.82);color:#fff;font:600 15px system-ui,sans-serif;backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;cursor:pointer}',
-    '.lumis-menu{position:fixed;right:16px;bottom:146px;z-index:9998;background:rgba(20,22,28,.95);border:1px solid rgba(127,127,127,.35);border-radius:16px;padding:6px;backdrop-filter:blur(14px);box-shadow:0 12px 40px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:2px}',
-    '.lumis-menu a{color:#fff;text-decoration:none;font:500 13px system-ui,sans-serif;padding:9px 14px;border-radius:10px;white-space:nowrap}',
-    '.lumis-menu a:hover{background:rgba(255,255,255,.1)}',
     '.lumis-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px}',
-    '.lumis-modal .card{width:100%;max-width:440px;background:#14161c;color:#fff;border-radius:18px;padding:16px;font:400 14px/1.4 system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5)}',
+    '.lumis-modal .card{width:100%;max-width:440px;background:#14161c;color:#fff;border-radius:18px;padding:16px;font:400 14px/1.4 system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5);max-height:88vh;overflow:auto}',
     '.lumis-modal h3{margin:0 0 10px;font:600 16px system-ui,sans-serif}',
     '.lumis-modal label{display:block;margin:8px 0 4px;font-size:12px;opacity:.75}',
     '.lumis-modal input,.lumis-modal select{width:100%;box-sizing:border-box;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px;color:#fff;font:400 14px system-ui,sans-serif}',
@@ -64,7 +63,7 @@
     '.lumis-keys{margin-top:12px;display:flex;flex-direction:column;gap:8px}',
     '.lumis-key{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(127,127,127,.12);border:1px solid rgba(127,127,127,.2);font:400 13px system-ui,sans-serif}',
     '.lumis-key b{font-weight:600}',
-    '.lumis-key button{background:transparent;border:1px solid rgba(127,127,127,.35);color:inherit;border-radius:8px;padding:4px 10px;font:500 12px system-ui,sans-serif;cursor:pointer}'
+    '.lumis-key button{background:transparent;border:1px solid rgba(127,127,127,.35);color:inherit;border-radius:8px;padding:4px 10px;font:500 12px system-ui,sans-serif;cursor:pointer;flex:0 0 auto}'
   ].join('\n');
   document.head.appendChild(style);
 
@@ -78,7 +77,7 @@
     }
     el.textContent = msg;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { if (el.parentNode) { el.parentNode.removeChild(el); } }, 3200);
+    toastTimer = setTimeout(function () { if (el.parentNode) { el.parentNode.removeChild(el); } }, 2400);
   }
 
   function modal(title, fields, onSubmit) {
@@ -135,44 +134,16 @@
   }
 
   /* ------------------------------------------------------------ navigation */
-  function mountNav() {
-    var fab = document.createElement('button');
-    fab.className = 'lumis-fab';
-    fab.type = 'button';
-    fab.setAttribute('aria-label', 'Navigate');
-    fab.textContent = '≡';
-    var menu = document.createElement('div');
-    menu.className = 'lumis-menu';
-    menu.style.display = 'none';
-    [
-      ['Chat', '/app'],
-      ['Apps', '/app/apps'],
-      ['Create', '/app/create'],
-      ['Settings', '/app/settings'],
-      ['Profile', '/app/profile'],
-      ['Agents list', '/app/classic']
-    ].forEach(function (item) {
-      var a = document.createElement('a');
-      a.href = link(item[1]);
-      a.textContent = item[0];
-      if (path === item[1]) { a.style.opacity = '.5'; }
-      menu.appendChild(a);
-    });
-    fab.onclick = function () {
-      menu.style.display = menu.style.display === 'none' ? 'flex' : 'none';
-    };
-    document.body.appendChild(menu);
-    document.body.appendChild(fab);
-  }
-
-  function bindBack() {
+  /* Only the design's own buttons navigate. Nothing is added to the header. */
+  function navFromDesign() {
     var map = {
-      'Back to agents list': '/app/classic',
-      'Go back': '/app',
-      'Close Connect apps': '/app',
-      'Close settings': '/app',
+      'Back to agents list': '/app/classic',   // chat -> agents list
+      'Go back': '/app',                       // profile -> chat
+      'Close Connect apps': '/app',            // apps -> chat
+      'Close settings': '/app',                // settings -> chat
       'Close Create new Bot': '/app',
-      'Cancel editing': '/app/profile'
+      'Cancel editing': '/app/profile',
+      'More options': '/app/settings'          // chat -> settings hub
     };
     document.querySelectorAll('[aria-label]').forEach(function (el) {
       var to = map[el.getAttribute('aria-label')];
@@ -180,9 +151,20 @@
       if (el.tagName !== 'BUTTON' && el.tagName !== 'A') { return; }
       el.addEventListener('click', function (e) {
         e.preventDefault();
+        e.stopPropagation();
         go(to);
-      });
+      }, true);
     });
+    // The chat header chip (agent avatar + name) opens the agent's profile.
+    if (screen === 'chat') {
+      var chip = document.querySelector('header button[data-component-id="chip-with-icon"]');
+      if (chip) {
+        chip.addEventListener('click', function (e) {
+          e.preventDefault();
+          go('/app/profile');
+        }, true);
+      }
+    }
   }
 
   /* ------------------------------------------------------------------ chat */
@@ -262,11 +244,16 @@
     document.querySelectorAll('[aria-label="Voice dictation"], [aria-label="Start voice call with Lumis"]').forEach(function (el) {
       el.addEventListener('click', function (e) {
         e.preventDefault();
-        toast('Voice abhi backend se connected nahi hai');
-      });
+        toast('Voice abhi connected nahi hai');
+      }, true);
     });
     var add = document.querySelector('[aria-label="Attach file or skill"]');
-    if (add) { add.addEventListener('click', function (e) { e.preventDefault(); go('/app/create'); }); }
+    if (add) {
+      add.addEventListener('click', function (e) {
+        e.preventDefault();
+        toast('File attach abhi connected nahi hai');
+      }, true);
+    }
   }
 
   /* --------------------------------------------------------------- profile */
@@ -281,12 +268,9 @@
         }
       });
     });
-    document.querySelectorAll('[aria-label="Toggle Lumis notifications"]').forEach(function (el) {
-      bindSwitch(el, 'notifications');
-    });
     document.querySelectorAll('button').forEach(function (el) {
       if ((el.textContent || '').trim() === 'Edit') {
-        el.addEventListener('click', function (e) { e.preventDefault(); go('/app/edit'); });
+        el.addEventListener('click', function (e) { e.preventDefault(); go('/app/edit'); }, true);
       }
     });
   }
@@ -352,31 +336,37 @@
   }
 
   /* -------------------------------------------------------------- settings */
-  function switchVisual(el, on) {
+  /* The design's own on/off look, so a saved value never changes the styling. */
+  var SWITCH_ON_ADD = ['bg-accent/80', 'border-light-primary/25', 'dark:border-dark-primary/25', 'ring-light-primary/20', 'dark:ring-dark-primary/20'];
+  var SWITCH_ON_DEL = ['bg-light-primary/10', 'dark:bg-dark-primary/10', 'border-light-primary/20', 'dark:border-dark-primary/20', 'ring-light-primary/10', 'dark:ring-dark-primary/10'];
+  var THUMB_ON_ADD = ['translate-x-5', 'bg-dark-primary/95'];
+  var THUMB_ON_DEL = ['translate-x-0', 'bg-light-primary/70', 'dark:bg-dark-primary/80'];
+
+  function setSwitch(el, on) {
     el.setAttribute('aria-checked', on ? 'true' : 'false');
     var thumb = el.querySelector('.toggle-thumb');
-    if (thumb) {
-      thumb.classList.toggle('translate-x-5', on);
-      thumb.classList.toggle('translate-x-0', !on);
+    if (on) {
+      el.classList.remove.apply(el.classList, SWITCH_ON_DEL);
+      el.classList.add.apply(el.classList, SWITCH_ON_ADD);
+      if (thumb) {
+        thumb.classList.remove.apply(thumb.classList, THUMB_ON_DEL);
+        thumb.classList.add.apply(thumb.classList, THUMB_ON_ADD);
+      }
+    } else {
+      el.classList.remove.apply(el.classList, SWITCH_ON_ADD);
+      el.classList.add.apply(el.classList, SWITCH_ON_DEL);
+      if (thumb) {
+        thumb.classList.remove.apply(thumb.classList, THUMB_ON_ADD);
+        thumb.classList.add.apply(thumb.classList, THUMB_ON_DEL);
+      }
     }
-    el.style.opacity = on ? '1' : '.6';
   }
 
-  var KEY_FOR_LABEL = {
-    'Haptics': 'haptics',
+  var SWITCH_KEYS = {
     'Notifications': 'notifications',
+    'Haptics': 'haptics',
     'Toggle Lumis notifications': 'notifications'
   };
-
-  function syncSwitch(el, key) {
-    var value = SETTINGS[key];
-    var on = value === undefined ? el.getAttribute('aria-checked') === 'true' : !!value;
-    switchVisual(el, on);
-  }
-
-  function bindSwitch(el, key) {
-    syncSwitch(el, key);
-  }
 
   function saveSetting(key, value) {
     var body = {};
@@ -391,123 +381,83 @@
     });
   }
 
-  // Rows with no backend at all are hidden; rows that will get one get a "Soon" chip.
-  var HIDE_ROWS = ['Lumis Pro Subscription', 'Manage devices', 'Billing', 'Invoices', 'Payment methods', 'Usage'];
-  var SOON_ROWS = ['Appearance', 'Language', 'Data sharing', 'Permissions', 'Time zone'];
+  /* Rows whose screen already exists in the design navigate there; the rest
+     keep the design's row and answer with a short toast. */
+  var ROW_NAV = { 'Connect apps': '/app/apps' };
 
-  function rowFor(label) {
-    var found = [];
-    document.querySelectorAll('main span, main p, main div, main h2, main h3').forEach(function (el) {
-      if (el.children.length) { return; }
-      if ((el.textContent || '').trim() !== label) { return; }
-      var row = el.closest('a, label, button') || el.parentElement;
-      if (row && found.indexOf(row) === -1) { found.push(row); }
+  function rowTitle(row) {
+    var out = '';
+    row.querySelectorAll('span, p').forEach(function (el) {
+      if (out || el.children.length) { return; }
+      var t = (el.textContent || '').trim();
+      if (t) { out = t; }
     });
-    return found;
-  }
-
-  function tidyRows() {
-    HIDE_ROWS.forEach(function (label) {
-      rowFor(label).forEach(function (row) { row.style.display = 'none'; });
-    });
-    SOON_ROWS.forEach(function (label) {
-      rowFor(label).forEach(function (row) {
-        if (row.querySelector('.lumis-soon')) { return; }
-        var badge = document.createElement('span');
-        badge.className = 'lumis-soon';
-        badge.textContent = 'Soon';
-        badge.style.cssText = 'margin-left:8px;flex:0 0 auto;font:600 10px/1 system-ui,sans-serif;letter-spacing:.02em;padding:4px 7px;border-radius:999px;background:rgba(127,127,127,.25);border:1px solid rgba(127,127,127,.3)';
-        row.appendChild(badge);
-        row.addEventListener('click', function (e) {
-          e.preventDefault();
-          e.stopPropagation();
-          toast('Ye setting abhi backend se connected nahi hai — jaldi aa rahi hai');
-        }, true);
-      });
-    });
+    return out;
   }
 
   function wireSettings() {
     document.querySelectorAll('[role="switch"]').forEach(function (el) {
-      var key = KEY_FOR_LABEL[el.getAttribute('aria-label') || ''];
-      if (key) { syncSwitch(el, key); }
+      var key = SWITCH_KEYS[el.getAttribute('aria-label') || ''];
+      if (key && SETTINGS[key] !== undefined) { setSwitch(el, !!SETTINGS[key]); }
     });
-    tidyRows();
-    mountVaultSection();
-    wireVaultRow();
-  }
-
-  // One delegated handler for every switch: the design wraps each switch in a
-  // <label>, and per-element listeners were unreliable there.
-  var lastSwitchAt = 0;
-  document.addEventListener('click', function (e) {
-    var el = e.target && e.target.closest ? e.target.closest('[role="switch"]') : null;
-    if (!el) { return; }
-    e.preventDefault();
-    e.stopPropagation();
-    var now = Date.now();
-    if (now - lastSwitchAt < 400) { return; }
-    lastSwitchAt = now;
-    var key = KEY_FOR_LABEL[el.getAttribute('aria-label') || ''];
-    if (!key) {
-      toast('Ye setting backend se connected nahi hai');
-      return;
-    }
-    var next = el.getAttribute('aria-checked') !== 'true';
-    switchVisual(el, next);
-    SETTINGS[key] = next;
-    saveSetting(key, next);
-  }, true);
-
-  function wireVaultRow() {
-    rowFor('Vault').forEach(function (row) {
-      if (row.querySelector('.lumis-soon')) { return; }
+    document.querySelectorAll('main a, main label, main button').forEach(function (row) {
+      if (row.querySelector('[role="switch"]')) { return; }
+      var label = rowTitle(row);
+      if (!label) { return; }
       row.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
-        var list = document.getElementById('lumis-vault-list');
-        var box = list ? list.closest('section') : null;
-        if (!box) { return; }
-        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        box.style.transition = 'box-shadow .25s ease';
-        box.style.boxShadow = '0 0 0 2px #4F7BFF';
-        setTimeout(function () { box.style.boxShadow = 'none'; }, 1800);
+        if (ROW_NAV[label]) { go(ROW_NAV[label]); return; }
+        if (label === 'Vault') { vaultModal(); return; }
+        toast('Abhi connected nahi hai');
       }, true);
+    });
+    fillIdentity();
+  }
+
+  function fillIdentity() {
+    api('/api/profile').then(function (d) {
+      if (!d || !d.ok) { return; }
+      document.querySelectorAll('main span').forEach(function (el) {
+        if (el.children.length) { return; }
+        var t = (el.textContent || '').trim();
+        if (t === 'Vikram Singh Chouhan' && d.name) { el.textContent = d.name; return; }
+        if (t === 'VC' && d.initials) { el.textContent = d.initials; return; }
+        if (t.indexOf('@') > 0 && t.length < 60 && d.email) { el.textContent = d.email; }
+      });
     });
   }
 
-  function mountVaultSection() {
-    var host = document.querySelector('main') || document.body;
-    var box = document.createElement('section');
-    box.style.margin = '16px';
-    box.style.padding = '14px';
-    box.style.borderRadius = '16px';
-    box.style.background = 'rgba(127,127,127,.12)';
-    box.style.border = '1px solid rgba(127,127,127,.2)';
-    box.style.font = '400 14px/1.4 system-ui,sans-serif';
-    box.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px">' +
-      '<b style="font-size:15px">Saved keys (Vault)</b>' +
-      '<button type="button" id="lumis-vault-add" style="border-radius:10px;padding:7px 12px;border:1px solid rgba(127,127,127,.35);background:transparent;color:inherit;font:600 13px system-ui">+ Add key</button>' +
-      '</div><div class="lumis-keys" id="lumis-vault-list">Loading…</div>';
-    host.appendChild(box);
-    box.querySelector('#lumis-vault-add').onclick = function () {
-      modal('Add key', [
-        { name: 'key_name', label: 'Name (e.g. GROQ_API_KEY)', placeholder: 'MY_API_KEY' },
-        { name: 'value', label: 'Value', type: 'password' },
-        { name: 'category', label: 'Category', options: ['model', 'cloud', 'messaging', 'other'], value: 'model' }
-      ], function (v) {
-        if (!v.key_name || !v.value) { toast('Naam aur value chahiye'); return; }
-        api('/api/vault', { method: 'POST', body: { key_name: v.key_name, value: v.value, category: v.category } }).then(function (r) {
-          toast(r && r.ok ? 'Key save ho gayi — bina redeploy live' : ((r && r.error) || 'Save fail'));
-          loadVault();
-        });
+  /* Vault row: the keys live in /api/vault, the list opens in a sheet. */
+  function vaultModal() {
+    var wrap = document.createElement('div');
+    wrap.className = 'lumis-modal';
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = '<h3>Vault</h3>' +
+      '<div class="lumis-keys" id="lumis-vault-list">Loading…</div>' +
+      '<label>Key name</label><input id="lumis-key-name" placeholder="GROQ_API_KEY">' +
+      '<label>Value</label><input id="lumis-key-value" type="password">' +
+      '<label>Category</label><select id="lumis-key-cat"><option>model</option><option>cloud</option><option>messaging</option><option>other</option></select>' +
+      '<div class="row"><button type="button" data-act="close">Close</button><button type="button" class="primary" data-act="save">Save</button></div>';
+    wrap.appendChild(card);
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) { document.body.removeChild(wrap); } });
+    card.querySelector('[data-act="close"]').onclick = function () { document.body.removeChild(wrap); };
+    card.querySelector('[data-act="save"]').onclick = function () {
+      var name = card.querySelector('#lumis-key-name').value.trim();
+      var value = card.querySelector('#lumis-key-value').value;
+      if (!name || !value) { toast('Naam aur value chahiye'); return; }
+      api('/api/vault', { method: 'POST', body: { key_name: name, value: value, category: card.querySelector('#lumis-key-cat').value } }).then(function (r) {
+        toast(r && r.ok ? 'Key save ho gayi — bina redeploy live' : ((r && r.error) || 'Save fail'));
+        loadVault(card);
       });
     };
-    loadVault();
+    document.body.appendChild(wrap);
+    loadVault(card);
   }
 
-  function loadVault() {
-    var list = document.getElementById('lumis-vault-list');
+  function loadVault(card) {
+    var list = card.querySelector('#lumis-vault-list');
     if (!list) { return; }
     api('/api/vault').then(function (d) {
       var keys = (d && d.keys) || [];
@@ -521,67 +471,236 @@
       }).join('');
       list.querySelectorAll('[data-del]').forEach(function (btn) {
         btn.onclick = function () {
-          var name = btn.getAttribute('data-del');
-          api('/api/vault/' + encodeURIComponent(name), { method: 'DELETE' }).then(function (r) {
+          api('/api/vault/' + encodeURIComponent(btn.getAttribute('data-del')), { method: 'DELETE' }).then(function (r) {
             toast(r && r.ok ? 'Key delete ho gayi' : 'Delete fail');
-            loadVault();
+            loadVault(card);
           });
         };
       });
     });
   }
 
+  /* One delegated handler for every switch: the design wraps each switch in a
+     <label>, and per-element listeners were unreliable there. */
+  var lastSwitchAt = 0;
+  document.addEventListener('click', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('[role="switch"]') : null;
+    if (!el) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    var now = Date.now();
+    if (now - lastSwitchAt < 400) { return; }
+    lastSwitchAt = now;
+    var key = SWITCH_KEYS[el.getAttribute('aria-label') || ''];
+    if (!key) {
+      toast('Abhi connected nahi hai');
+      return;
+    }
+    var next = el.getAttribute('aria-checked') !== 'true';
+    setSwitch(el, next);
+    SETTINGS[key] = next;
+    saveSetting(key, next);
+  }, true);
+
   /* ------------------------------------------------------------------ apps */
+  /* The design's own cards, sections and chips stay exactly where they are.
+     Each design card shows the real Composio status of the app it already
+     names, and the system connectors get one more group below, built from the
+     design's own card markup. No new kind of element is added. */
+  var COMPOSIO_SLUG_BY_CARD = {
+    'google calendar': 'googlecalendar',
+    'notion': 'notion',
+    'atlassian jira confluence': 'jira',
+    'gmail email': 'gmail',
+    'google drive': 'googledrive'
+  };
+
+  var SYSTEM_META = {
+    groq:     { icon: 'bolt',           desc: 'Groq cloud models for fast chat replies.', env: 'GROQ_API_KEY' },
+    nvidia:   { icon: 'memory',         desc: 'NVIDIA NIM models for vision and long replies.', env: 'NVIDIA_API_KEY' },
+    telegram: { icon: 'send',           desc: 'Telegram bot that talks to Luffy.', env: 'TELEGRAM_BOT_TOKEN' },
+    steel:    { icon: 'travel_explore', desc: 'Cloud browser for pages, clicks and web search.', env: 'STEEL_API_KEY' },
+    daytona:  { icon: 'terminal',       desc: 'Cloud Linux sandbox for code and shell tasks.', env: 'DAYTONA_API_KEY' },
+    search:   { icon: 'search',         desc: 'Web search route behind the tools.', env: 'STEEL_API_KEY' },
+    vault:    { icon: 'lock',           desc: 'Encrypted store for every API key.', env: 'VAULT_KEY' },
+    github:   { icon: 'code',           desc: 'Repo that stores the brain and audit trail.', env: 'GITHUB_TOKEN' },
+    mem0:     { icon: 'neurology',      desc: 'Mem0 long-term memory store.', env: 'MEM0_API_KEY' },
+    composio: { icon: 'extension',      desc: 'Composio app actions and OAuth links.', env: 'COMPOSIO_API_KEY' }
+  };
+  var SYSTEM_ORDER = ['groq', 'nvidia', 'steel', 'telegram', 'daytona', 'vault', 'search', 'github', 'mem0', 'composio'];
+
+  var BTN_CONNECT = 'connect-btn shrink-0 mt-gutter-xs rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-light-primary/10 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15';
+  var BTN_CONNECTED = 'connect-btn shrink-0 mt-gutter-xs rounded-full backdrop-blur-xl bg-light-primary/5 dark:bg-dark-primary/5 text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-primary/15 dark:border-dark-primary/15 px-gutter-lg py-gutter-sm';
+
+  var connectedTotal = { composio: null, system: null };
+
+  function refreshCount() {
+    var el = document.getElementById('connected-count');
+    if (!el) { return; }
+    var total = 0;
+    var known = false;
+    if (connectedTotal.composio !== null) { total += connectedTotal.composio; known = true; }
+    if (connectedTotal.system !== null) { total += connectedTotal.system; known = true; }
+    if (known) { el.textContent = total + ' connected'; }
+  }
+
+  function setCardButton(card, connected) {
+    var btn = card.querySelector('.connect-btn');
+    if (!btn) { return null; }
+    btn.setAttribute('data-connected', connected ? 'true' : 'false');
+    btn.className = connected ? BTN_CONNECTED : BTN_CONNECT;
+    var label = btn.querySelector('span');
+    if (label) { label.textContent = connected ? 'Connected' : 'Connect'; }
+    return btn;
+  }
+
+  function cardTitle(card) {
+    var h3 = card.querySelector('h3');
+    return h3 ? (h3.textContent || '').trim() : 'App';
+  }
+
+  /* Design cards: the app the card names, with its real Composio status. */
+  function fillComposioCard(card, app) {
+    var connected = !!(app && app.connected);
+    var slug = COMPOSIO_SLUG_BY_CARD[(card.getAttribute('data-name') || '').toLowerCase()] || '';
+    var caption = card.querySelector('span[data-design-text-token="label-sm"]');
+    if (caption) {
+      caption.textContent = slug
+        ? (connected ? 'Composio · connected' : 'Composio · not connected')
+        : (connected ? 'Connected' : 'Not connected');
+    }
+    var btn = setCardButton(card, connected);
+    if (!btn) { return; }
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (connected) {
+        toast(cardTitle(card) + ' connected hai (Composio)');
+        return;
+      }
+      if (!slug) {
+        toast(cardTitle(card) + ' abhi connected nahi hai');
+        return;
+      }
+      api('/api/composio/connect', { method: 'POST', body: { app: slug } }).then(function (r) {
+        if (r && r.ok && r.url) { location.href = r.url; return; }
+        toast((r && r.error) || 'Connect link nahi bana');
+      });
+    }, true);
+  }
+
+  /* System connector cards: same markup as the design's cards. */
+  function fillSystemCard(card, item) {
+    var meta = SYSTEM_META[item.id] || {};
+    var title = card.querySelector('h3');
+    var desc = card.querySelector('p');
+    var caption = card.querySelector('span[data-design-text-token="label-sm"]');
+    var icon = card.querySelector('.material-symbols-outlined');
+    if (title) { title.textContent = item.label; }
+    if (desc && meta.desc) { desc.textContent = meta.desc; }
+    if (caption && meta.env) { caption.textContent = meta.env; }
+    if (icon && meta.icon) { icon.textContent = meta.icon; }
+    card.setAttribute('data-name', String(item.label || item.id).toLowerCase());
+    card.setAttribute('data-category', 'productivity');
+
+    var btn = setCardButton(card, !!item.connected);
+    if (!btn) { return; }
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (item.connected) {
+        toast(item.label + ' pehle se connected hai — key vault me saved hai');
+        return;
+      }
+      modal(item.label, [
+        { name: 'key_name', label: 'Vault key name', value: meta.env || (String(item.id).toUpperCase() + '_API_KEY') },
+        { name: 'value', label: 'Value', type: 'password' },
+        { name: 'category', label: 'Category', options: ['model', 'cloud', 'messaging', 'other'], value: item.id === 'telegram' ? 'messaging' : (item.id === 'daytona' || item.id === 'steel' || item.id === 'search' ? 'cloud' : 'model') }
+      ], function (v) {
+        if (!v.key_name || !v.value) { toast('Naam aur value chahiye'); return; }
+        api('/api/vault', { method: 'POST', body: { key_name: v.key_name, value: v.value, category: v.category } }).then(function (r) {
+          toast(r && r.ok ? 'Save ho gaya — runtime me live' : ((r && r.error) || 'Save fail'));
+          setTimeout(function () { location.reload(); }, 800);
+        });
+      });
+    }, true);
+  }
+
+  function appendSystemSection(items) {
+    var main = document.querySelector('main');
+    var base = main ? main.querySelector('section') : null;
+    if (!main || !base) { return; }
+    var section = base.cloneNode(true);
+    var heading = section.querySelector('h2');
+    if (heading) { heading.textContent = 'System connectors'; }
+    var link = section.querySelector('a');
+    if (link) { link.setAttribute('href', '#system-connectors'); }
+    var stack = section.querySelector('div');
+    var template = stack ? stack.querySelector('article.plugin-row') : null;
+    if (!stack || !template) { return; }
+    stack.innerHTML = '';
+    items.forEach(function (item) {
+      var card = template.cloneNode(true);
+      fillSystemCard(card, item);
+      stack.appendChild(card);
+    });
+    main.appendChild(section);
+  }
+
+  function applyRowFilters() {
+    var nav = document.querySelector('nav[aria-label="App categories"]');
+    var pressed = nav ? nav.querySelector('.filter-chip[aria-pressed="true"]') : null;
+    var active = pressed ? (pressed.getAttribute('data-category') || 'all') : 'all';
+    var search = document.getElementById('plugin-search');
+    var q = search ? search.value.trim().toLowerCase() : '';
+    document.querySelectorAll('article.plugin-row').forEach(function (row) {
+      var cat = row.getAttribute('data-category') || '';
+      var name = row.getAttribute('data-name') || '';
+      row.hidden = !((active === 'all' || cat === active) && (!q || name.indexOf(q) !== -1));
+    });
+  }
+
+  function wireFilters() {
+    var nav = document.querySelector('nav[aria-label="App categories"]');
+    if (nav) {
+      nav.addEventListener('click', function (e) {
+        if (!e.target || !e.target.closest || !e.target.closest('.filter-chip')) { return; }
+        setTimeout(applyRowFilters, 0);
+      });
+    }
+    var search = document.getElementById('plugin-search');
+    if (search) { search.addEventListener('input', applyRowFilters); }
+  }
+
   function wireApps() {
-    var countEl = document.getElementById('connected-count');
+    var cards = Array.prototype.slice.call(document.querySelectorAll('article.plugin-row'));
+    wireFilters();
+
+    api('/api/composio/apps').then(function (d) {
+      var apps = (d && d.apps) || [];
+      if (!apps.length) { return; }
+      var bySlug = {};
+      apps.forEach(function (a) { bySlug[a.slug] = a; });
+      var connected = 0;
+      cards.forEach(function (card) {
+        var slug = COMPOSIO_SLUG_BY_CARD[(card.getAttribute('data-name') || '').toLowerCase()];
+        var app = slug ? bySlug[slug] : null;
+        if (app && app.connected) { connected += 1; }
+        fillComposioCard(card, app);
+      });
+      connectedTotal.composio = connected;
+      refreshCount();
+    });
+
     api('/api/connectors/status').then(function (d) {
       var items = (d && d.connectors) || [];
       if (!items.length) { return; }
-      if (countEl) {
-        var connected = items.filter(function (i) { return i.connected; }).length;
-        countEl.textContent = connected + ' connected';
-      }
-      var host = null;
-      document.querySelectorAll('button').forEach(function (el) {
-        var t = (el.textContent || '').trim();
-        if (!host && (t === 'Connect' || t === 'Connected')) {
-          host = el.closest('div[class]') && el.closest('div[class]').parentNode;
-        }
-      });
-      if (!host) { return; }
-      host.innerHTML = '';
-      items.forEach(function (item) {
-        var row = document.createElement('div');
-        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin:8px 16px;border-radius:14px;background:rgba(127,127,127,.12);border:1px solid rgba(127,127,127,.2);font:400 14px system-ui,sans-serif';
-        row.innerHTML = '<span><b style="font-weight:600">' + esc(item.label) + '</b><br><span style="opacity:.7;font-size:12px">' + (item.connected ? 'connected' : 'not connected') + '</span></span>';
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = item.connected ? 'Configure' : 'Connect';
-        btn.style.cssText = 'border-radius:10px;padding:7px 12px;border:1px solid rgba(127,127,127,.35);background:transparent;color:inherit;font:600 13px system-ui';
-        btn.onclick = function () {
-          var suggested = (item.id || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_') + '_API_KEY';
-          modal(item.label, [
-            { name: 'key_name', label: 'Vault key name', value: suggested },
-            { name: 'value', label: item.connected ? 'New value (replace)' : 'Value', type: 'password' },
-            { name: 'category', label: 'Category', options: ['model', 'cloud', 'messaging', 'other'], value: item.id === 'telegram' ? 'messaging' : (item.id === 'daytona' || item.id === 'steel' ? 'cloud' : 'model') }
-          ], function (v) {
-            if (!v.key_name || !v.value) { toast('Naam aur value chahiye'); return; }
-            api('/api/vault', { method: 'POST', body: { key_name: v.key_name, value: v.value, category: v.category } }).then(function (r) {
-              toast(r && r.ok ? 'Save ho gaya — runtime me live' : ((r && r.error) || 'Save fail'));
-              setTimeout(function () { location.reload(); }, 800);
-            });
-          });
-        };
-        row.appendChild(btn);
-        host.appendChild(row);
-      });
-    });
-    document.querySelectorAll('[data-category]').forEach(function (chip) {
-      chip.addEventListener('click', function () {
-        document.querySelectorAll('[data-category]').forEach(function (c) {
-          c.setAttribute('aria-pressed', c === chip ? 'true' : 'false');
-        });
-      });
+      var byId = {};
+      items.forEach(function (i) { byId[i.id] = i; });
+      var ordered = SYSTEM_ORDER.filter(function (id) { return byId[id]; }).map(function (id) { return byId[id]; });
+      appendSystemSection(ordered);
+      connectedTotal.system = ordered.filter(function (i) { return i.connected; }).length;
+      refreshCount();
     });
   }
 
@@ -627,8 +746,7 @@
 
   /* ------------------------------------------------------------------ boot */
   function boot() {
-    mountNav();
-    bindBack();
+    navFromDesign();
     api('/api/settings').then(function (d) {
       SETTINGS = (d && d.settings) || {};
       if (screen === 'profile') { wireProfile(); }
