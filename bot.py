@@ -109,7 +109,7 @@ NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
-GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
 
 CUSTOM_API_URL = os.getenv("CUSTOM_API_URL", "").strip().rstrip("/")
 CUSTOM_MODEL = os.getenv("CUSTOM_MODEL", "igorls/gemma-4-12B-it-qat-q4_0-unquantized-heretic:Q4_0").strip()
@@ -367,6 +367,9 @@ def rtk_filter(output: str, max_chars: int = 3500) -> str:
 # GitHub Second Brain + Obsidian Vault + Playbooks + Pages + Durable Jobs
 # ---------------------------------------------------------------------------
 class GitHubBrain:
+    # Local-only logs: kept in memory, never pushed to the public repo.
+    LOG_ONLY_PATHS = ("brain/audit.jsonl", "brain/sessions.jsonl", "brain/jobs.json")
+
     def __init__(self) -> None:
         self.enabled = bool(GITHUB_TOKEN and GITHUB_REPO)
         self.cache: Dict[str, str] = {}
@@ -414,6 +417,11 @@ class GitHubBrain:
 
     def _write_unlocked(self, path: str, content: str, message: Optional[str] = None) -> bool:
         clean = path.lstrip("/")
+        if clean in self.LOG_ONLY_PATHS:
+            with self.lock:
+                self.cache[clean] = content
+                self.local_fallback[clean] = content
+            return True
         with self.lock:
             prev = self.cache.get(clean, self.local_fallback.get(clean))
             if prev is not None and prev != content and not clean.endswith("audit.jsonl"):
@@ -1791,6 +1799,76 @@ def test_provider_profile(profile: Dict[str, Any]) -> Dict[str, Any]:
         return {"ok": False, "status": "network_error", "message": redact_secrets(str(exc))[:240]}
 
 
+# ---------------------------------------------------------------------------
+# LLM routing policy
+#   Cloud providers are the primary route: Groq -> NVIDIA -> saved cloud
+#   profiles. Self-hosted tunnels (ngrok / trycloudflare / pinggy / localhost)
+#   are only ever the LAST resort, because they die with the Kaggle/Colab
+#   session. A dead tunnel must never break a chat or leak a raw provider 404.
+# ---------------------------------------------------------------------------
+TUNNEL_HOST_MARKERS = (
+    "ngrok",
+    "trycloudflare",
+    "loca.lt",
+    "pinggy",
+    "serveo",
+    "localhost",
+    "127.0.0.1",
+    "0.0.0.0",
+    ":11434",
+)
+
+
+class LlmProviderError(RuntimeError):
+    """A provider call failed. `offline` marks a dead tunnel or unreachable host."""
+
+    def __init__(self, message: str, offline: bool = False):
+        super().__init__(message)
+        self.offline = offline
+
+
+def _is_tunnel_endpoint(url: str) -> bool:
+    u = (url or "").lower()
+    return any(marker in u for marker in TUNNEL_HOST_MARKERS)
+
+
+def _endpoint_alive(base_url: str, api_key: str = "", timeout: float = 6.0) -> bool:
+    """Cheap GET /models probe so a dead tunnel costs seconds, not a full 90s timeout."""
+    if not base_url:
+        return False
+    headers: Dict[str, str] = {}
+    if api_key and api_key != "ollama":
+        headers["Authorization"] = f"Bearer {api_key}"
+    if _is_tunnel_endpoint(base_url):
+        headers["ngrok-skip-browser-warning"] = "true"
+        headers["bypass-tunnel-reminder"] = "true"
+    try:
+        status, body = http_json(
+            f"{base_url.rstrip('/')}/models",
+            method="GET",
+            headers=headers,
+            timeout=int(max(3, timeout)),
+        )
+        if not status:
+            return False
+        if status >= 500:
+            return False
+        text = str(body)
+        if "ERR_NGROK_3200" in text or "is offline" in text:
+            return False
+        return True
+    except Exception:
+        return False
+
+
+def groq_model_chain() -> List[str]:
+    """Groq models in order: the cloud default first, then any GROQ_MODEL override."""
+    chain = ["llama-3.3-70b-versatile"]
+    if GROQ_MODEL and GROQ_MODEL not in chain:
+        chain.append(GROQ_MODEL)
+    return chain
+
+
 def call_llm(
     messages: List[Dict[str, Any]],
     mode: str = "censored",
@@ -1798,6 +1876,8 @@ def call_llm(
     chat_state: Optional[Dict[str, Any]] = None,
     max_tokens: int = 6144,
 ) -> Dict[str, Any]:
+    errors: List[str] = []
+
     def _post(
         base_url: str,
         api_key: str,
@@ -1815,15 +1895,17 @@ def call_llm(
             payload["tool_choice"] = "auto"
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         if extra_payload is not None or any(t in url.lower() for t in ("pinggy", "ngrok", "loca.lt", "trycloudflare")):
-            headers["User-Agent"] = "LuffyAPI/7.2"
+            headers["User-Agent"] = "LuffyAPI/7.3"
             headers["X-Pinggy-No-Screen"] = "true"
             headers["ngrok-skip-browser-warning"] = "true"
             headers["bypass-tunnel-reminder"] = "true"
         st, resp = http_json(url, method="POST", headers=headers, payload=payload, timeout=90)
         if st != 200:
-            raise RuntimeError(f"LLM HTTP {st}: {str(resp)[:400]}")
+            body = str(resp)[:400]
+            offline = (not st) or "ERR_NGROK_3200" in body or "is offline" in body or "tunnel" in body.lower()
+            raise LlmProviderError(f"LLM HTTP {st}: {body}", offline=offline)
         if not isinstance(resp, dict) or not resp.get("choices"):
-            raise RuntimeError(f"LLM invalid JSON/no choices (HTTP {st}): {str(resp)[:300]}")
+            raise LlmProviderError(f"LLM invalid JSON/no choices (HTTP {st}): {str(resp)[:300]}")
         choice = resp["choices"][0]["message"]
         tcalls = choice.get("tool_calls") or []
         raw_content = strip_thinking(choice.get("content") or "")
@@ -1848,74 +1930,155 @@ def call_llm(
             res = _post(url, "ollama", model, use_tools=False, m_tokens=4096, extra_payload=None)
         return res
 
-    if mode == "uncensored1":
-        url = _normalize_openai_base((chat_state or {}).get("custom_url") or CUSTOM_API_URL)
-        model = (chat_state or {}).get("custom_model") or CUSTOM_MODEL
-        if not url:
-            return {"content": "Uncensored 1 `CUSTOM_API_URL` unset. Use `/setcustom <url> <model>`.", "tool_calls": [], "provider": "none", "used_native_tools": False}
-        return _post_custom(url, model)
+    def _try_provider(base_url: str, api_key: str, model: str, label: str) -> Dict[str, Any]:
+        """One provider attempt with a tunnel liveness probe and empty-answer retry."""
+        if not base_url or not model:
+            raise LlmProviderError(f"{label}: endpoint/model missing", offline=True)
+        host = (base_url.split("//")[-1].split("/")[0] if base_url else "")
+        if _is_tunnel_endpoint(base_url) and not _endpoint_alive(base_url, api_key):
+            raise LlmProviderError(f"{label}: tunnel offline ({host})", offline=True)
+        try:
+            res = _post(base_url, api_key or "ollama", model, use_tools=bool(tools), m_tokens=max_tokens)
+        except LlmProviderError:
+            raise
+        except Exception as exc:
+            raise LlmProviderError(f"{label}: {type(exc).__name__}: {redact_secrets(str(exc))[:160]}")
+        if not res.get("content") and not res.get("tool_calls") and tools:
+            res = _post(base_url, api_key or "ollama", model, use_tools=False, m_tokens=max_tokens)
+        if not res.get("content") and not res.get("tool_calls"):
+            raise LlmProviderError(f"{label}: empty content and no tool_calls")
+        res["provider"] = label
+        return res
 
-    if mode == "uncensored2":
-        url = _normalize_openai_base((chat_state or {}).get("custom2_url") or CUSTOM2_API_URL)
-        model = (chat_state or {}).get("custom2_model") or CUSTOM2_MODEL
-        if not url:
-            return {"content": "Uncensored 2 `CUSTOM2_API_URL` unset. Use `/setcustom2 <url> <model>`.", "tool_calls": [], "provider": "none", "used_native_tools": False}
-        return _post_custom(url, model)
+    def _saved_profiles() -> List[Dict[str, Any]]:
+        if not LUMIS_STORE:
+            return []
+        try:
+            rows = LUMIS_STORE.list_providers()
+        except Exception:
+            return []
+        # Cloud profiles first (by priority), self-hosted tunnels only at the end.
+        def sort_key(row: Dict[str, Any]) -> tuple:
+            provider = str(row.get("provider", "custom")).lower()
+            base_url = str(row.get("base_url", "")).strip() or provider_credentials(provider)[0]
+            return (_is_tunnel_endpoint(base_url), int(row.get("priority", 100) or 100))
+        try:
+            return sorted(rows, key=sort_key)
+        except Exception:
+            return rows
 
-    errors = []
-    router_attempted = False
-    if mode == "censored" and not tools:
-        router_attempted = True
-        routed = lumis_router_chat(messages)
-        if routed:
-            return {
-                "content": str(routed.get("content", "")),
-                "tool_calls": [],
-                "provider": f"{routed.get('provider')}:{routed.get('model')}",
-                "used_native_tools": False,
-                "router_fallback_used": bool(routed.get("fallback_used")),
-            }
-    # Saved provider profiles run first by explicit priority, but only when a
-    # compatible server-side credential is available. Existing env-based routes
-    # remain the fallback, so adding a profile cannot break current deployments.
-    if LUMIS_STORE and not router_attempted:
-        for profile in LUMIS_STORE.list_providers():
+    def _cloud_chain() -> Dict[str, Any]:
+        # 1) Groq cloud, primary route.
+        if GROQ_API_KEY:
+            for gmodel in groq_model_chain():
+                try:
+                    return _try_provider(GROQ_BASE_URL, GROQ_API_KEY, gmodel, f"groq:{gmodel}")
+                except Exception as exc:
+                    errors.append(f"groq:{gmodel}: {redact_secrets(str(exc))[:200]}")
+                    log.warning("Groq %s failed, next provider: %s", gmodel, redact_secrets(str(exc))[:200])
+        # 2) NVIDIA cloud.
+        if NVIDIA_API_KEY:
+            try:
+                return _try_provider(NVIDIA_BASE_URL, NVIDIA_API_KEY, NVIDIA_MODEL, f"nvidia:{NVIDIA_MODEL}")
+            except Exception as exc:
+                errors.append(f"nvidia: {redact_secrets(str(exc))[:200]}")
+                log.warning("NVIDIA failed, next provider: %s", redact_secrets(str(exc))[:200])
+        # 3) Saved dashboard profiles: cloud first, tunnels last, dead tunnels skipped fast.
+        for profile in _saved_profiles():
             provider = str(profile.get("provider", "custom")).lower()
             base_url = str(profile.get("base_url", "")).strip() or provider_credentials(provider)[0]
             api_key = provider_credentials(provider)[1]
-            if not base_url or (provider not in {"custom", "ollama"} and not api_key):
-                continue
             caps = profile.get("capabilities") or {}
             if tools and caps and not bool(caps.get("tools")):
                 continue
+            if not base_url or (provider not in {"custom", "ollama"} and not api_key):
+                continue
+            label = f"{provider}:{profile.get('id', profile.get('model', 'saved'))}"
             try:
-                res = _post(base_url, api_key or "ollama", str(profile.get("model", "")), use_tools=bool(tools), m_tokens=max_tokens)
-                if res.get("content") or res.get("tool_calls"):
-                    res["provider"] = f"{provider}:{profile.get('id', profile.get('model', 'saved'))}"
-                    return res
+                return _try_provider(base_url, api_key, str(profile.get("model", "")), label)
             except Exception as exc:
-                errors.append(f"{provider}:{profile.get('id', 'saved')}: {exc}")
-    if NVIDIA_API_KEY:
-        try:
-            res = _post(NVIDIA_BASE_URL, NVIDIA_API_KEY, NVIDIA_MODEL, use_tools=bool(tools), m_tokens=max_tokens)
-            if not res.get("content") and not res.get("tool_calls"):
-                raise RuntimeError("Empty content and no tool_calls (thinking budget exhausted)")
-            return res
-        except Exception as e:
-            errors.append(f"NVIDIA: {e}")
-            log.warning("NVIDIA failed, falling back to Groq: %s", e)
-    if GROQ_API_KEY:
-        try:
-            res = _post(GROQ_BASE_URL, GROQ_API_KEY, GROQ_MODEL, use_tools=bool(tools), m_tokens=max_tokens)
-            if not res.get("content") and not res.get("tool_calls"):
-                if tools:
-                    res = _post(GROQ_BASE_URL, GROQ_API_KEY, GROQ_MODEL, use_tools=False, m_tokens=max_tokens)
-                if not res.get("content") and not res.get("tool_calls"):
-                    raise RuntimeError("Groq returned empty content and no tool_calls")
-            return res
-        except Exception as e:
-            errors.append(f"Groq: {e}")
-    return {"content": "LLM call failed.\n" + "\n".join(errors), "tool_calls": [], "provider": "error", "used_native_tools": False}
+                errors.append(f"{label}: {redact_secrets(str(exc))[:200]}")
+        # 4) Unified router over the same saved profiles (tool-less path only).
+        if not tools:
+            routed = lumis_router_chat(messages)
+            if routed:
+                return {
+                    "content": str(routed.get("content", "")),
+                    "tool_calls": [],
+                    "provider": f"{routed.get('provider')}:{routed.get('model')}",
+                    "used_native_tools": False,
+                    "router_fallback_used": bool(routed.get("fallback_used")),
+                }
+        # 5) Env-configured self-hosted tunnels: absolute last resort.
+        for env_label, env_url, env_model in (
+            ("custom1", CUSTOM_API_URL, CUSTOM_MODEL),
+            ("custom2", CUSTOM2_API_URL, CUSTOM2_MODEL),
+        ):
+            url = _normalize_openai_base(env_url)
+            if not url:
+                continue
+            if not _endpoint_alive(url, "ollama"):
+                errors.append(f"{env_label}: tunnel offline")
+                log.warning("%s tunnel offline, skipping", env_label)
+                continue
+            try:
+                res = _post_custom(url, env_model)
+                if res.get("content") or res.get("tool_calls"):
+                    res["provider"] = f"{env_label}:{env_model}"
+                    return res
+                raise LlmProviderError(f"{env_label}: empty content")
+            except Exception as exc:
+                errors.append(f"{env_label}: {redact_secrets(str(exc))[:200]}")
+        return {"content": "", "tool_calls": [], "provider": "error", "errors": errors}
+
+    # Uncensored modes point at a self-hosted model. If that tunnel is down the
+    # chat still answers from the cloud chain, clearly labelled, instead of
+    # crashing with a raw provider error.
+    if mode in ("uncensored1", "uncensored2"):
+        first = mode == "uncensored1"
+        raw_url = (chat_state or {}).get("custom_url" if first else "custom2_url") or (CUSTOM_API_URL if first else CUSTOM2_API_URL)
+        model = (chat_state or {}).get("custom_model" if first else "custom2_model") or (CUSTOM_MODEL if first else CUSTOM2_MODEL)
+        url = _normalize_openai_base(raw_url)
+        if not url:
+            errors.append(f"{mode}: no custom endpoint configured")
+        elif not _endpoint_alive(url, "ollama"):
+            errors.append(f"{mode}: endpoint offline")
+            log.warning("%s endpoint offline, falling back to cloud providers", mode)
+        else:
+            try:
+                return _post_custom(url, model)
+            except Exception as exc:
+                errors.append(f"{mode}: {redact_secrets(str(exc))[:200]}")
+                log.warning("%s endpoint failed, falling back to cloud providers: %s", mode, redact_secrets(str(exc))[:200])
+        cloud = _cloud_chain()
+        if cloud.get("content") or cloud.get("tool_calls"):
+            cloud["content"] = (
+                f"\u26a0\ufe0f {mode} ka self-hosted tunnel abhi offline hai, isliye cloud model se jawab de raha hoon.\n\n"
+                + str(cloud.get("content", ""))
+            )
+            cloud["provider"] = f"{cloud.get('provider')} (tunnel-fallback)"
+            cloud["fallback_used"] = True
+            return cloud
+        return {
+            "content": "LLM call failed: koi bhi provider reachable nahi hai. Thodi der baad try karo.",
+            "tool_calls": [],
+            "provider": "error",
+            "used_native_tools": False,
+            "errors": errors,
+        }
+
+    result = _cloud_chain()
+    if result.get("content") or result.get("tool_calls"):
+        result["fallback_used"] = bool(errors)
+        return result
+    log.error("Every LLM provider failed: %s", errors[-6:])
+    return {
+        "content": "LLM call failed: koi bhi provider reachable nahi hai. Thodi der baad try karo.",
+        "tool_calls": [],
+        "provider": "error",
+        "used_native_tools": False,
+        "errors": errors,
+    }
 
 
 def call_llm_direct(provider: str, messages: List[Dict[str, Any]], max_tokens: int = 1200) -> Dict[str, Any]:
@@ -4587,7 +4750,8 @@ def process_update(update: Dict[str, Any]) -> None:
                 tg_send_voice_bytes(chat_id, audio)
     except Exception as e:
         log.error("process_update error: %s\n%s", e, traceback.format_exc())
-        tg_send_message(chat_id, f"Error: {e}")
+        detail = redact_secrets(str(e))[:240]
+        tg_send_message(chat_id, f"⚠️ Technical error: {detail}\n\nDobara bhej do; main logs me dekh raha hoon.")
 
 
 def poll_telegram() -> None:
