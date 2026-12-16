@@ -1,4 +1,15 @@
 {
+  "a06d1": {
+    "id": "a06d1",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Instagram bhi ?",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 16:35 IST",
+    "started_ts": 1797419113.6528215
+  },
   "146b1": {
     "id": "146b1",
     "chat_id": "7802477160",
@@ -278,16 +289,5 @@
     "started_at": "2026-12-16 03:52 IST",
     "started_ts": 1797373341.1697729,
     "finished_at": "2026-12-16 03:52 IST"
-  },
-  "85158": {
-    "id": "85158",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Hii",
-    "status": "ERROR",
-    "activity": "Thinking",
-    "started_at": "2026-12-16 03:51 IST",
-    "started_ts": 1797373313.3677754
   }
 }
