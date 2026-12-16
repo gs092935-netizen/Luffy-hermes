@@ -4374,7 +4374,7 @@ function toggleWorkspace(force){{const sheet=document.getElementById('workspace-
 function chooseWorkspace(name,desc){{localStorage.setItem('lumis-workspace',JSON.stringify({{name,desc}}));document.getElementById('workspace-btn').textContent=name+'⌄';toggleWorkspace(false);fetch('/api/settings'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{workspace:name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}})}}).catch(()=>{{}})}}
 function initLumisShell(){{applyTheme(localStorage.getItem('lumis-theme')||'obsidian',false);try{{const w=JSON.parse(localStorage.getItem('lumis-workspace')||'{{}}');if(w.name)document.getElementById('workspace-btn').textContent=w.name+'⌄'}}catch(e){{}};fetch('/api/settings'+q).then(r=>r.json()).then(d=>{{if(d.settings?.theme)applyTheme(d.settings.theme,false);if(d.settings?.workspace){{const label=d.settings.workspace.replace(/[-_]/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase());document.getElementById('workspace-btn').textContent=label+'⌄';localStorage.setItem('lumis-workspace',JSON.stringify({{name:label,desc:''}}))}}}}).catch(()=>{{}})}}
 function tab(name){{document.querySelectorAll('.pane').forEach(x=>x.classList.remove('active'));document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));document.getElementById(name).classList.add('active');document.getElementById('n-'+name).classList.add('active')}}
-function loadConnectors(){{const box=document.getElementById('connector-list');if(!box)return;box.textContent='Loading...';fetch('/api/connectors/status').then(function(r){{return r.json()}}).then(function(d){{const list=d.connectors||[];if(!list.length){{box.textContent='No connectors';return}}box.innerHTML=list.map(function(c){{const color=c.connected?'#22c55e':'#ef4444';return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><span style="width:10px;height:10px;border-radius:50%;background:'+color+';box-shadow:0 0 8px '+color+'"></span><span style="flex:1">'+c.label+'</span><span class="label">'+(c.connected?'connected':'missing')+'</span></div>'}}).join('')}}).catch(function(){{box.textContent='Connector status load failed'}})}}
+function loadConnectors(){{const box=document.getElementById('connector-list');if(!box)return;box.textContent='Loading...';fetch('/api/connectors/status'+q).then(function(r){{return r.json()}}).then(function(d){{const list=d.connectors||[];if(!list.length){{box.textContent='No connectors';return}}box.innerHTML=list.map(function(c){{const color=c.connected?'#22c55e':'#ef4444';return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><span style="width:10px;height:10px;border-radius:50%;background:'+color+';box-shadow:0 0 8px '+color+'"></span><span style="flex:1">'+c.label+'</span><span class="label">'+(c.connected?'connected':'missing')+'</span></div>'}}).join('')}}).catch(function(){{box.textContent='Connector status load failed'}})}}
 let vaultCategory='model';
 function toggleVault(force){{const sheet=document.getElementById('vault-sheet'),back=document.getElementById('vault-backdrop');const open=typeof force==='boolean'?force:!sheet.classList.contains('open');sheet.classList.toggle('open',open);back.classList.toggle('open',open);if(open)loadVault()}}
 function vaultTab(cat){{vaultCategory=cat;loadVault()}}
@@ -4456,7 +4456,12 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/connectors/status":
-            # Booleans only (connected / not connected) - no key names or values.
+            # Booleans only (connected / not connected), and only for the dashboard key holder.
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
