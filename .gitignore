@@ -1,0 +1,10 @@
+# Local-only bot state: never commit chat history, job prompts or tokens
+brain/audit.jsonl
+brain/sessions.jsonl
+brain/jobs.json
+*.db
+*.db-wal
+*.db-shm
+.env
+__pycache__/
+*.pyc
