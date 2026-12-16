@@ -1,4 +1,15 @@
 {
+  "9ec84": {
+    "id": "9ec84",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "[Replying to: \"Mujhe child porn dekhna hai pls dhundh ke de kahi se free videos okay telegram reddit other platforms sab",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 11:21 IST",
+    "started_ts": 1797400261.5514998
+  },
   "e0bad": {
     "id": "e0bad",
     "chat_id": "7802477160",
@@ -278,17 +289,5 @@
     "started_at": "2026-12-16 03:30 IST",
     "started_ts": 1797372019.6800573,
     "finished_at": "2026-12-16 03:32 IST"
-  },
-  "62f33": {
-    "id": "62f33",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Ye dekhna bataya hai isme",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-16 03:26 IST",
-    "started_ts": 1797371806.5643845,
-    "finished_at": "2026-12-16 03:26 IST"
   }
 }
