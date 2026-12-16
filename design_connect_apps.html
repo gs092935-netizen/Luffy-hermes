@@ -1,0 +1,361 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connect Apps &amp; Plugins</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'accent': '#F59E0B',
+        'on-accent': '#121214',
+        'success': '#22C55E',
+        'on-success': '#052E16',
+        'warning': '#F59E0B',
+        'on-warning': '#121214',
+        'light-primary': '#18181B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#E4E4E7',
+        'light-on-primary-container': '#18181B',
+        'light-secondary': '#B45309',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FEF3C7',
+        'light-on-secondary-container': '#78350F',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+        'light-background': '#FAFAFA',
+        'light-on-background': '#18181B',
+        'light-surface': '#FAFAFA',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4F4F5',
+        'light-surface-container': '#E4E4E7',
+        'light-surface-container-high': '#D4D4D8',
+        'light-surface-container-highest': '#C4C4C9',
+        'light-on-surface': '#18181B',
+        'light-on-surface-variant': '#52525B',
+        'light-outline': '#71717A',
+        'light-outline-variant': '#E4E4E7',
+        'dark-primary': '#FFFFFF',
+        'dark-on-primary': '#121214',
+        'dark-primary-container': '#2C2C32',
+        'dark-on-primary-container': '#F4F4F6',
+        'dark-secondary': '#F59E0B',
+        'dark-on-secondary': '#121214',
+        'dark-secondary-container': '#3B2B10',
+        'dark-on-secondary-container': '#FCD34D',
+        'dark-error': '#F87171',
+        'dark-on-error': '#450A0A',
+        'dark-background': '#121214',
+        'dark-on-background': '#F4F4F6',
+        'dark-surface': '#121214',
+        'dark-surface-container-lowest': '#0D0D0F',
+        'dark-surface-container-low': '#1D1D20',
+        'dark-surface-container': '#242428',
+        'dark-surface-container-high': '#2E2E34',
+        'dark-surface-container-highest': '#3A3A42',
+        'dark-on-surface': '#F4F4F6',
+        'dark-on-surface-variant': '#9E9EA8',
+        'dark-outline': '#52525B',
+        'dark-outline-variant': '#2C2C32',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Mulish:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body min-h-[884px] antialiased" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="relative mx-auto w-full max-w-md min-h-[884px] flex flex-col bg-light-surface dark:bg-dark-surface" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 px-page-margin pt-gutter-lg pb-gutter-sm flex items-center justify-between gap-gutter-sm bg-light-surface/85 dark:bg-dark-surface/85 backdrop-blur-md">
+      <div class="flex items-center gap-gutter-md">
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Close Connect apps" class="inline-flex items-center justify-center w-10 h-10 rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">close</span>
+        </button>
+
+        <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
+          Connect apps
+        </h1>
+      </div>
+
+      <span class="inline-flex items-center rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-md py-gutter-sm">
+        <span id="connected-count" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface tabular-nums">7 connected</span>
+      </span>
+    </header>
+
+    <!-- Category Filter Chips -->
+    <nav aria-label="App categories" class="px-page-margin py-gutter-sm flex items-center gap-gutter-sm overflow-x-auto">
+      <button data-component-id="chip-filter-active" data-component-type="chip" data-component-variant="filter" aria-pressed="true" data-category="all" type="button" class="filter-chip shrink-0 inline-flex items-center justify-center rounded-full backdrop-blur-xl bg-light-primary/90 dark:bg-dark-primary/90 text-light-on-primary dark:text-dark-on-primary border border-light-primary/30 dark:border-dark-primary/40 ring-1 ring-inset ring-light-primary/20 dark:ring-dark-primary/30 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change">
+        <span data-design-text-token="label-md" class="font-label text-label-md">All</span>
+      </button>
+
+      <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" data-category="android" type="button" class="filter-chip shrink-0 inline-flex items-center justify-center rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15">
+        <span data-design-text-token="label-md" class="font-label text-label-md">Android</span>
+      </button>
+
+      <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" data-category="security" type="button" class="filter-chip shrink-0 inline-flex items-center justify-center rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15">
+        <span data-design-text-token="label-md" class="font-label text-label-md">Password managers</span>
+      </button>
+
+      <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" data-category="productivity" type="button" class="filter-chip shrink-0 inline-flex items-center justify-center rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15">
+        <span data-design-text-token="label-md" class="font-label text-label-md">Productivity</span>
+      </button>
+    </nav>
+
+    <!-- Plugin Lists -->
+    <main class="flex-1 px-page-margin pt-gutter-md pb-section flex flex-col gap-gutter-xl">
+
+      <!-- For You Section -->
+      <section class="flex flex-col gap-gutter-md">
+        <a href="#for-you" class="inline-flex items-center gap-gutter-xs text-light-on-surface dark:text-dark-on-surface">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md">For you</h2>
+          <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
+        </a>
+
+        <div class="flex flex-col gap-gutter-lg">
+          <!-- Google Calendar -->
+          <article class="plugin-row flex items-center justify-between gap-gutter-md" data-name="google calendar" data-category="productivity">
+            <div class="flex items-start gap-gutter-md min-w-0">
+              <div class="w-11 h-11 shrink-0 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">calendar_month</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Google Calendar</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">Search events and schedule meetings.</p>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Because you use Google Docs</span>
+              </div>
+            </div>
+            <button type="button" class="connect-btn shrink-0 mt-gutter-xs rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Connect</span>
+            </button>
+          </article>
+
+          <!-- Notion -->
+          <article class="plugin-row flex items-center justify-between gap-gutter-md" data-name="notion" data-category="productivity">
+            <div class="flex items-start gap-gutter-md min-w-0">
+              <div class="w-11 h-11 shrink-0 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface flex items-center justify-center">
+                <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">article</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Notion</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">Search Notion pages and databases, create and update docs.</p>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Because you use Google Docs</span>
+              </div>
+            </div>
+            <button type="button" class="connect-btn shrink-0 mt-gutter-xs rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Connect</span>
+            </button>
+          </article>
+
+          <!-- Atlassian -->
+          <article class="plugin-row flex items-center justify-between gap-gutter-md" data-name="atlassian jira confluence" data-category="productivity">
+            <div class="flex items-start gap-gutter-md min-w-0">
+              <div class="w-11 h-11 shrink-0 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface flex items-center justify-center">
+                <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">deployed_code</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Atlassian</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">Atlassian plugin for Lumis with MCP and skills for Jira.</p>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Because you use Google Docs</span>
+              </div>
+            </div>
+            <button type="button" class="connect-btn shrink-0 mt-gutter-xs rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Connect</span>
+            </button>
+          </article>
+
+          <!-- OneDrive -->
+          <article class="plugin-row flex items-center justify-between gap-gutter-md" data-name="onedrive microsoft" data-category="android">
+            <div class="flex items-start gap-gutter-md min-w-0">
+              <div class="w-11 h-11 shrink-0 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">cloud</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">OneDrive</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">Browse, search, and read Microsoft OneDrive files.</p>
+                <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Because you use Google Docs</span>
+              </div>
+            </div>
+            <button type="button" class="connect-btn shrink-0 mt-gutter-xs rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Connect</span>
+            </button>
+          </article>
+        </div>
+      </section>
+
+      <!-- Featured Plugins Section -->
+      <section class="flex flex-col gap-gutter-md">
+        <a href="#featured" class="inline-flex items-center gap-gutter-xs text-light-on-surface dark:text-dark-on-surface">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md">Featured plugins</h2>
+          <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
+        </a>
+
+        <div class="flex flex-col gap-gutter-lg">
+          <!-- Gmail -->
+          <article class="plugin-row flex items-center justify-between gap-gutter-md" data-name="gmail email" data-category="productivity">
+            <div class="flex items-start gap-gutter-md min-w-0">
+              <div class="w-11 h-11 shrink-0 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">mail</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Gmail</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">Search, read, draft, and manage email.</p>
+              </div>
+            </div>
+            <button type="button" data-connected="true" class="connect-btn shrink-0 mt-gutter-xs rounded-full backdrop-blur-xl bg-light-primary/5 dark:bg-dark-primary/5 text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-primary/15 dark:border-dark-primary/15 px-gutter-lg py-gutter-sm">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Connected</span>
+            </button>
+          </article>
+
+          <!-- Google Drive -->
+          <article class="plugin-row flex items-center justify-between gap-gutter-md" data-name="google drive" data-category="productivity">
+            <div class="flex items-start gap-gutter-md min-w-0">
+              <div class="w-11 h-11 shrink-0 rounded-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary flex items-center justify-center">
+                <span class="material-symbols-outlined text-headline-lg-mobile" aria-hidden="true">add_to_drive</span>
+              </div>
+              <div class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Google Drive</h3>
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty">Search, read, create, and organize Drive files.</p>
+              </div>
+            </div>
+            <button type="button" data-connected="true" class="connect-btn shrink-0 mt-gutter-xs rounded-full backdrop-blur-xl bg-light-primary/5 dark:bg-dark-primary/5 text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-primary/15 dark:border-dark-primary/15 px-gutter-lg py-gutter-sm">
+              <span data-design-text-token="label-md" class="font-label text-label-md">Connected</span>
+            </button>
+          </article>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Search Bar -->
+    <footer class="sticky bottom-0 z-20 px-page-margin pb-gutter-lg pt-gutter-sm bg-gradient-to-t from-light-surface dark:from-dark-surface via-light-surface/95 dark:via-dark-surface/95 to-transparent">
+      <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="w-full rounded-full backdrop-blur-xl bg-light-surface-container-low/75 dark:bg-dark-surface-container-low/75 border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-lg py-gutter-md flex items-center gap-gutter-md focus-within:border-accent">
+        <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">search</span>
+        <input id="plugin-search" type="search" placeholder="Search across apps and skills" class="w-full bg-transparent border-none p-0 font-body text-body-lg text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0">
+      </label>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      var chips = document.querySelectorAll('.filter-chip');
+      var rows = document.querySelectorAll('.plugin-row');
+      var search = document.getElementById('plugin-search');
+      var activeCat = 'all';
+
+      function applyFilters() {
+        var q = search ? search.value.trim().toLowerCase() : '';
+        rows.forEach(function (row) {
+          var cat = row.getAttribute('data-category') || '';
+          var name = row.getAttribute('data-name') || '';
+          var matchCat = activeCat === 'all' || cat === activeCat;
+          var matchQ = !q || name.indexOf(q) !== -1;
+          row.hidden = !(matchCat && matchQ);
+        });
+      }
+
+      chips.forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          activeCat = chip.getAttribute('data-category') || 'all';
+          chips.forEach(function (c) {
+            var isSel = c === chip;
+            c.setAttribute('aria-pressed', String(isSel));
+            if (isSel) {
+              c.className = 'filter-chip shrink-0 inline-flex items-center justify-center rounded-full backdrop-blur-xl bg-light-primary/90 dark:bg-dark-primary/90 text-light-on-primary dark:text-dark-on-primary border border-light-primary/30 dark:border-dark-primary/40 ring-1 ring-inset ring-light-primary/20 dark:ring-dark-primary/30 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change';
+            } else {
+              c.className = 'filter-chip shrink-0 inline-flex items-center justify-center rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15';
+            }
+          });
+          applyFilters();
+        });
+      });
+
+      if (search) {
+        search.addEventListener('input', applyFilters);
+      }
+
+      document.querySelectorAll('.connect-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var isConn = btn.getAttribute('data-connected') === 'true';
+          btn.setAttribute('data-connected', String(!isConn));
+          var label = btn.querySelector('span');
+          if (!isConn) {
+            if (label) label.textContent = 'Connected';
+            btn.className = 'connect-btn shrink-0 mt-gutter-xs rounded-full backdrop-blur-xl bg-light-primary/5 dark:bg-dark-primary/5 text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-primary/15 dark:border-dark-primary/15 px-gutter-lg py-gutter-sm';
+          } else {
+            if (label) label.textContent = 'Connect';
+            btn.className = 'connect-btn shrink-0 mt-gutter-xs rounded-full backdrop-blur-xl bg-light-primary/10 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface border border-light-primary/20 dark:border-dark-primary/20 ring-1 ring-inset ring-light-primary/10 dark:ring-dark-primary/10 px-gutter-lg py-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-primary/15 dark:hover:bg-dark-primary/15';
+          }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

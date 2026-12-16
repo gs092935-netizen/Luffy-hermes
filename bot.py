@@ -163,6 +163,30 @@ PWA_HEAD_TAGS = (
 
 APP_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.html")
 
+# Boss's Stitch design export (17 Dec 2026). Six standalone screens, served
+# byte-for-byte as delivered; the old 4-tab shell stays available at /app/classic.
+DESIGN_DIR = os.path.dirname(os.path.abspath(__file__))
+DESIGN_SCREENS = {
+    "chat": "design_chat_voice.html",
+    "profile": "design_profile.html",
+    "edit": "design_edit_bot.html",
+    "apps": "design_connect_apps.html",
+    "settings": "design_settings.html",
+    "create": "design_create_bot.html",
+}
+
+
+def read_design_screen(slug: str) -> str:
+    name = DESIGN_SCREENS.get((slug or "").strip().lower())
+    if not name:
+        return ""
+    try:
+        with open(os.path.join(DESIGN_DIR, name), "r", encoding="utf-8") as fh:
+            return fh.read()
+    except Exception as exc:
+        log.warning("design screen unreadable (%s): %s", name, exc)
+        return ""
+
 
 def read_lumis_ui() -> str:
     """Return the 4-tab PWA shell. app.html (live, editable) wins over lumis_ui/index.html."""
@@ -5033,14 +5057,24 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             return
 
-        if parsed.path == "/app":
+        if parsed.path == "/app" or parsed.path.startswith("/app/"):
             if not self._check_key(qs):
                 self.send_response(403)
                 self.end_headers()
                 self.wfile.write(b"403 Forbidden")
                 return
             provided_key = (qs.get("key") or [""])[0] or self.headers.get("X-Luffy-Key", "")
-            ui_html = read_lumis_ui() or render_mobile_app_html(provided_key)
+            if parsed.path.rstrip("/") == "/app/classic":
+                ui_html = read_lumis_ui() or render_mobile_app_html(provided_key)
+            else:
+                slug = parsed.path[len("/app/"):].strip("/").lower() if parsed.path != "/app" else "chat"
+                ui_html = read_design_screen(slug)
+                if not ui_html:
+                    self.send_response(404)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.end_headers()
+                    self.wfile.write(b"Unknown app screen. Use /app, /app/profile, /app/edit, /app/apps, /app/settings, /app/create or /app/classic.")
+                    return
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
