@@ -3866,8 +3866,8 @@ def run_agent_turn(
                     ACTIVE_JOBS.pop(old_k, None)
         persist_jobs_async()
 
-        log_session_event(chat_id, f"user[{job_mode}]", user_text)
-        log_session_event(chat_id, f"assistant[{job_mode}]", final_reply)
+        log_session_event(chat_id, "user", user_text)
+        log_session_event(chat_id, "assistant", final_reply)
 
         if len(tools_used) >= 3 and job_mode == "censored":
             threading.Thread(target=maybe_auto_extract_skill, args=(user_text, final_reply, tools_used), daemon=True).start()
