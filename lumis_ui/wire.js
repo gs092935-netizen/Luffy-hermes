@@ -212,8 +212,19 @@
 
     api('/api/messages?agent_id=' + encodeURIComponent(AGENT)).then(function (d) {
       if (d && d.agent && d.agent.name) {
-        var title = document.querySelector('header h1, header h2, header .font-headline');
-        if (title) { title.textContent = d.agent.name; }
+        var named = false;
+        document.querySelectorAll('header h1, header h2, header .font-headline').forEach(function (el) {
+          el.textContent = d.agent.name;
+          named = true;
+        });
+        if (!named) {
+          document.querySelectorAll('header *').forEach(function (el) {
+            if (!named && el.children.length === 0 && (el.textContent || '').trim() === 'Lumis') {
+              el.textContent = d.agent.name;
+              named = true;
+            }
+          });
+        }
         localStorage.setItem('lumis-agent', d.agent.id || AGENT);
       }
       renderMessages(feed, (d && d.messages) || []);
@@ -351,6 +362,9 @@
     switchVisual(el, on);
     el.addEventListener('click', function (e) {
       e.preventDefault();
+      // The switch sits inside a <label>: without stopping propagation the label
+      // re-dispatches a click on the button and the toggle cancels itself out.
+      e.stopPropagation();
       var next = el.getAttribute('aria-checked') !== 'true';
       switchVisual(el, next);
       SETTINGS[key] = next;
@@ -380,6 +394,7 @@
       } else {
         el.addEventListener('click', function (e) {
           e.preventDefault();
+          e.stopPropagation();
           toast('Ye setting backend se connected nahi hai');
         });
       }
