@@ -1,4 +1,15 @@
 {
+  "7c305": {
+    "id": "7c305",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Install Agent Reach: https://raw.githubusercontent.com/Panniantong/Agent-Reach/main/docs/install.md",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 15:31 IST",
+    "started_ts": 1797415282.4640934
+  },
   "8c363": {
     "id": "8c363",
     "chat_id": "7802477160",
@@ -276,16 +287,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-16 03:51 IST",
     "started_ts": 1797373310.7483203
-  },
-  "12062": {
-    "id": "12062",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "He",
-    "status": "ERROR",
-    "activity": "Thinking",
-    "started_at": "2026-12-16 03:51 IST",
-    "started_ts": 1797373307.5742636
   }
 }
