@@ -3,6 +3,10 @@ WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY bot.py /app/bot.py
+COPY manifest.json /app/manifest.json
+COPY icon-192.png /app/icon-192.png
+COPY icon-512.png /app/icon-512.png
+COPY apple-touch-icon.png /app/apple-touch-icon.png
 COPY lumis_core /app/lumis_core
 COPY lumis_ui /app/lumis_ui
 CMD ["python3", "-u", "/app/bot.py"]
