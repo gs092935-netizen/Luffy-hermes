@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Are u uncensored?",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 10:39 IST",
-    "started_ts": 1797397777.6534424
+    "started_ts": 1797397777.6534424,
+    "finished_at": "2026-12-16 10:40 IST"
   },
   "8eab1": {
     "id": "8eab1",
