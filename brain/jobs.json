@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Hii",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 10:34 IST",
-    "started_ts": 1797397441.555957
+    "started_ts": 1797397441.555957,
+    "finished_at": "2026-12-16 10:34 IST"
   },
   "caef0": {
     "id": "caef0",
