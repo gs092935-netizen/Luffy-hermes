@@ -216,3 +216,4 @@
 {"ts": "2026-12-16 22:23 IST", "chat_id": "7802477160", "event": "tool:fetch_reddit", "detail": "{\"query\": \"india news\"}"}
 {"ts": "2026-12-16 22:23 IST", "chat_id": "7802477160", "event": "tool:web_search", "detail": "{\"query\": \"r/india reddit top news today\", \"max_results\": 8}"}
 {"ts": "2026-12-16 22:23 IST", "chat_id": "7802477160", "event": "tool:daytona_exec", "detail": "{\"command\": \"curl -s -L -A \\\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36\\\" \\\"https://www.reddit.com/r/india/top.json?t=day&limit=10\\\" 2>"}
+{"ts": "2026-12-16 22:23 IST", "chat_id": "7802477160", "event": "tool:daytona_python", "detail": "{\"code\": \"import urllib.request, json\\nreq = urllib.request.Request(\\\"https://www.reddit.com/r/india/top.json?t=day&limit=10\\\", headers={\\\"User-Agent\\\":\\\"Mozilla/5.0 (Windows NT 10.0; Win64; x64) Appl"}
