@@ -1,4 +1,15 @@
 {
+  "ab666": {
+    "id": "ab666",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Web search pe kaise milenge yarr dark web par dekh",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 11:42 IST",
+    "started_ts": 1797401556.4694817
+  },
   "14126": {
     "id": "14126",
     "chat_id": "7802477160",
@@ -274,17 +285,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-16 03:51 IST",
     "started_ts": 1797373298.7732842
-  },
-  "88d95": {
-    "id": "88d95",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "create_automation se Agent 2 (email_sender) ka compact Python script (under 80 lines) bana kar save kar: Mon-Fri 8:00 AM",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-16 03:38 IST",
-    "started_ts": 1797372485.4658232,
-    "finished_at": "2026-12-16 03:38 IST"
   }
 }
