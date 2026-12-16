@@ -115,3 +115,4 @@
 {"ts": "2026-12-16 15:31 IST", "chat_id": "7802477160", "event": "tool:daytona_exec", "detail": "{\"command\": \"agent-reach version 2>&1; echo \\\"---\\\"; uv --version 2>&1\"}"}
 {"ts": "2026-12-16 15:31 IST", "chat_id": "7802477160", "event": "tool:daytona_exec", "detail": "{\"command\": \"uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip 2>&1\"}"}
 {"ts": "2026-12-16 15:32 IST", "chat_id": "7802477160", "event": "tool:daytona_exec", "detail": "{\"command\": \"export PATH=\\\"/home/daytona/.local/bin:$PATH\\\"; agent-reach version 2>&1\"}"}
+{"ts": "2026-12-16 15:32 IST", "chat_id": "7802477160", "event": "tool:daytona_exec", "detail": "{\"command\": \"export PATH=\\\"/home/daytona/.local/bin:$PATH\\\"; agent-reach setup 2>&1\"}"}
