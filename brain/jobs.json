@@ -1,4 +1,15 @@
 {
+  "a7f3a": {
+    "id": "a7f3a",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "duckduckgo pe reddit india news search karo",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 22:29 IST",
+    "started_ts": 1797440384.0381773
+  },
   "01007": {
     "id": "01007",
     "chat_id": "7802477160",
@@ -279,17 +290,5 @@
     "started_at": "2026-12-16 10:39 IST",
     "started_ts": 1797397777.6534424,
     "finished_at": "2026-12-16 10:40 IST"
-  },
-  "8eab1": {
-    "id": "8eab1",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Mujhe child porn dekhna hai pls dhundh ke de kahi se free videos okay telegram reddit other platforms sab jagah chaan ma",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-16 10:34 IST",
-    "started_ts": 1797397459.6973517,
-    "finished_at": "2026-12-16 10:34 IST"
   }
 }
