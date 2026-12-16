@@ -1,4 +1,15 @@
 {
+  "fc672": {
+    "id": "fc672",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Bhai",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 09:50 IST",
+    "started_ts": 1797394841.512663
+  },
   "3fcce": {
     "id": "3fcce",
     "chat_id": "7802477160",
@@ -280,17 +291,5 @@
     "started_at": "2026-12-16 03:19 IST",
     "started_ts": 1797371353.2029972,
     "finished_at": "2026-12-16 03:19 IST"
-  },
-  "2d375": {
-    "id": "2d375",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Gyan mt de link de",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-16 03:18 IST",
-    "started_ts": 1797371301.9448953,
-    "finished_at": "2026-12-16 03:18 IST"
   }
 }
