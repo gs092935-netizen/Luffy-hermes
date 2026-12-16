@@ -4793,7 +4793,7 @@ def llm_self_check() -> None:
     """One real completion at boot so the live routing is provable from the logs alone."""
     try:
         res = call_llm([{"role": "user", "content": "Reply with exactly: OK"}], mode="censored", tools=None, max_tokens=256)
-        if res.get("content"):
+        if res.get("content") and res.get("provider") not in (None, "error"):
             log.info("LLM self-check OK via %s (fallback_used=%s)", res.get("provider"), res.get("fallback_used"))
         else:
             log.warning("LLM self-check FAILED: %s", res.get("errors"))
