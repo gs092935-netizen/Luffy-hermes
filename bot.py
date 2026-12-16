@@ -26,6 +26,7 @@ import ast
 import asyncio
 import base64
 import hashlib
+import hmac
 import html
 import io
 import json
@@ -4296,6 +4297,35 @@ self.addEventListener('fetch', event => {
 });'''
 
 
+LOGIN_LINK_TTL_SECONDS = 3600
+
+
+def _login_signature(expiry: int) -> str:
+    if not DASHBOARD_KEY:
+        return ""
+    return hmac.new(DASHBOARD_KEY.encode("utf-8"), str(expiry).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def make_login_link(ttl: int = LOGIN_LINK_TTL_SECONDS, base: str = "https://luffy-hermes.onrender.com") -> str:
+    """One-time magic link: /app/login?t=<expiry>.<hmac>. Opens the dashboard without pasting the key."""
+    if not DASHBOARD_KEY:
+        return ""
+    expiry = int(time.time()) + max(60, int(ttl))
+    return f"{base.rstrip('/')}/app/login?t={expiry}.{_login_signature(expiry)}"
+
+
+def login_token_valid(token: str) -> bool:
+    try:
+        expiry_s, sig = (token or "").split(".", 1)
+        expiry = int(expiry_s)
+    except Exception:
+        return False
+    if expiry < int(time.time()):
+        return False
+    expected = _login_signature(expiry)
+    return bool(expected) and hmac.compare_digest(sig, expected)
+
+
 def connectors_status() -> Dict[str, Any]:
     """Which integrations actually have a credential right now (booleans only, no secrets)."""
     def has(name: str, env_val: str = "") -> bool:
@@ -4460,6 +4490,36 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             self.wfile.write(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5ab1ff"/><stop offset="1" stop-color="#3667ff"/></linearGradient></defs><rect width="128" height="128" rx="32" fill="#07111f"/><rect x="16" y="16" width="96" height="96" rx="27" fill="url(#g)"/><text x="64" y="83" text-anchor="middle" font-family="Arial,sans-serif" font-size="62" font-weight="800" fill="#061426">H</text></svg>')
+            return
+
+        if parsed.path == "/app/login":
+            token = (qs.get("t") or [""])[0]
+            if login_token_valid(token):
+                self.send_response(302)
+                self.send_header("Location", "/app?key=" + urllib.parse.quote(DASHBOARD_KEY))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
+            self.send_response(403)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(b"Login link expired or invalid. Ask Luffy for a fresh one.")
+            return
+
+        if parsed.path == "/api/login-link":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            host = self.headers.get("Host") or "luffy-hermes.onrender.com"
+            link = make_login_link(base=f"https://{host}")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": bool(link), "url": link, "expires_in": LOGIN_LINK_TTL_SECONDS}).encode("utf-8"))
             return
 
         if parsed.path == "/api/connectors/status":
@@ -5084,6 +5144,12 @@ def llm_self_check() -> None:
             log.warning("LLM self-check FAILED: %s", res.get("errors"))
     except Exception as exc:
         log.warning("LLM self-check error: %s", redact_secrets(str(exc)))
+    try:
+        boot_link = make_login_link()
+        if boot_link:
+            log.info("Magic login link (valid %s min): %s", LOGIN_LINK_TTL_SECONDS // 60, boot_link)
+    except Exception as exc:
+        log.warning("Magic link generation failed: %s", redact_secrets(str(exc))[:120])
     # Web reachability probe so DDG / Reddit health is visible from the Render egress too.
     try:
         probe_ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
