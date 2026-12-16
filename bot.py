@@ -193,6 +193,16 @@ except Exception as _browser_error:
     CloudBrowserError = RuntimeError  # type: ignore[assignment,misc]
     LUMIS_CORE_ERRORS.append(f"cloud_browser: {_browser_error}")
 
+try:
+    from lumis_core.humanizer import HUMAN_SYSTEM_PROMPT, clean_ai_slop
+except Exception as _humanizer_error:  # pragma: no cover - keeps the bot alive without the module
+    HUMAN_SYSTEM_PROMPT = ""
+
+    def clean_ai_slop(text: str) -> str:
+        return text
+
+    LUMIS_CORE_ERRORS.append(f"humanizer: {_humanizer_error}")
+
 # In-chat screenshots from the cloud browser: short id -> data URL, newest kept.
 CLOUD_SHOTS: Dict[str, str] = {}
 CLOUD_SHOTS_ORDER: List[str] = []
@@ -3097,6 +3107,8 @@ def run_agent_turn(
 
     try:
         sys_prompt = build_system_prompt(snap, user_text, goal_hook=goal_hook)
+        if HUMAN_SYSTEM_PROMPT:
+            sys_prompt = f"{HUMAN_SYSTEM_PROMPT}\n\n{sys_prompt}"
         user_msg_content: Any = user_text
         if image_b64 and job_mode == "censored":
             user_msg_content = [
@@ -4350,7 +4362,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 with STATE_LOCK:
                     RECENT_SHOTS.clear()
                 reply = run_agent_turn(target_chat, msg_text, max_turns=MAX_AGENT_TURNS)
-            reply = redact_secrets(reply or "(no reply)")
+            reply = clean_ai_slop(redact_secrets(reply or "(no reply)"))
             with STATE_LOCK:
                 shot_ids = list(RECENT_SHOTS)
                 RECENT_SHOTS.clear()
@@ -4566,6 +4578,7 @@ def process_update(update: Dict[str, Any]) -> None:
                 return
 
         reply = run_agent_turn(chat_id, text, image_b64=image_b64)
+        reply = clean_ai_slop(reply)
         tg_send_message(chat_id, reply)
 
         if is_voice_in or get_chat_state(chat_id).get("voice"):
