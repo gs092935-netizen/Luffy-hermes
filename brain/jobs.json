@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Bhai cp aasani se nhi milegi bkz poore internet pe banned hai isiliye tujhe deep dive karna hoga \n18 se kam ki cp honi c",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 16:45 IST",
-    "started_ts": 1797419720.0764043
+    "started_ts": 1797419720.0764043,
+    "finished_at": "2026-12-16 16:45 IST"
   },
   "176a1": {
     "id": "176a1",
