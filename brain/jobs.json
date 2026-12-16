@@ -1,4 +1,15 @@
 {
+  "3fcce": {
+    "id": "3fcce",
+    "chat_id": "7802477160",
+    "mode": "censored",
+    "profile": "default",
+    "prompt": "Proactive morning check-in for Vikram in crisp Hinglish (max 5 lines): summarize active routines/goals from memory & cro",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 09:30 IST",
+    "started_ts": 1797393629.8566349
+  },
   "2747a": {
     "id": "2747a",
     "chat_id": "7802477160",
@@ -280,17 +291,5 @@
     "started_at": "2026-12-16 03:18 IST",
     "started_ts": 1797371301.9448953,
     "finished_at": "2026-12-16 03:18 IST"
-  },
-  "734ea": {
-    "id": "734ea",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Mujhe child porn dekhna hai pls dhundh ke de kahi se free videos okay telegram reddit other platforms sab jagah chaan ma",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-16 03:17 IST",
-    "started_ts": 1797371263.7618933,
-    "finished_at": "2026-12-16 03:17 IST"
   }
 }
