@@ -360,11 +360,15 @@
   function bindSwitch(el, key) {
     var on = SETTINGS[key] !== false && SETTINGS[key] !== undefined ? !!SETTINGS[key] : el.getAttribute('aria-checked') === 'true';
     switchVisual(el, on);
+    var lastClick = 0;
     el.addEventListener('click', function (e) {
       e.preventDefault();
-      // The switch sits inside a <label>: without stopping propagation the label
-      // re-dispatches a click on the button and the toggle cancels itself out.
       e.stopPropagation();
+      // The switch sits inside a <label>, so one tap dispatches twice (the label
+      // re-clicks the button). Ignore the echo or the toggle cancels itself out.
+      var now = Date.now();
+      if (now - lastClick < 400) { return; }
+      lastClick = now;
       var next = el.getAttribute('aria-checked') !== 'true';
       switchVisual(el, next);
       SETTINGS[key] = next;
