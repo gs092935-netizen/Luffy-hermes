@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "/uncensoredw",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Running command on Daytona cloud computer -> Running command on Daytona cloud computer -> Running command on Daytona cloud computer -> Running command on Daytona cloud computer",
     "started_at": "2026-12-16 13:14 IST",
-    "started_ts": 1797407069.7814586
+    "started_ts": 1797407069.7814586,
+    "finished_at": "2026-12-16 13:16 IST"
   },
   "ab666": {
     "id": "ab666",
