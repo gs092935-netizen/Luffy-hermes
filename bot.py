@@ -159,39 +159,6 @@ PWA_HEAD_TAGS = (
 
 # Adds a "Services" block (green/red dot per connector) to the Connectors screen of
 # the shell, using the dashboard key the page already carries in its URL.
-PWA_CONNECTORS_SCRIPT = """
-<script>
-(function(){
-  function key(){var m=location.search.match(/[?&]key=([^&]*)/);return m?decodeURIComponent(m[1].replace(/\+/g,' ')):'';}
-  function render(){
-    var host=null;
-    var nodes=document.querySelectorAll('div,section');
-    for(var i=0;i<nodes.length;i++){
-      var t=nodes[i].innerText||'';
-      if(t.indexOf('Composio Apps')>=0){host=nodes[i];break;}
-    }
-    if(!host||document.getElementById('luffy-services'))return;
-    var box=document.createElement('div');
-    box.id='luffy-services';
-    box.style.cssText='margin:14px 0 6px;padding:10px 12px;border:1px solid rgba(255,255,255,.08);border-radius:14px;background:rgba(255,255,255,.02)';
-    box.innerHTML='<div style="font-size:11px;letter-spacing:.08em;opacity:.6;margin-bottom:6px">SERVICES</div><div id="luffy-services-rows" style="font-size:13px;opacity:.75">Loading...</div>';
-    host.parentNode.insertBefore(box, host);
-    var k=key();
-    fetch('/api/connectors/status'+(k?'?key='+encodeURIComponent(k):'')).then(function(r){return r.json()}).then(function(d){
-      var rows=document.getElementById('luffy-services-rows');
-      if(!rows)return;
-      var list=d.connectors||[];
-      rows.innerHTML=list.map(function(c){
-        var col=c.connected?'#22c55e':'#ef4444';
-        return '<div style="display:flex;align-items:center;gap:8px;padding:4px 0"><span style="width:8px;height:8px;border-radius:50%;background:'+col+';box-shadow:0 0 6px '+col+'"></span><span style="flex:1">'+c.label+'</span><span style="opacity:.55">'+(c.connected?'connected':'missing')+'</span></div>';
-      }).join('');
-    }).catch(function(){var rows=document.getElementById('luffy-services-rows');if(rows)rows.textContent='status load failed';});
-  }
-  setInterval(render, 2500);
-  document.addEventListener('DOMContentLoaded', render);
-})();
-</script>
-"""
 
 
 def read_lumis_ui() -> str:
@@ -204,8 +171,6 @@ def read_lumis_ui() -> str:
         return ""
     if 'rel="manifest"' not in html and "</head>" in html:
         html = html.replace("</head>", PWA_HEAD_TAGS + "</head>", 1)
-    if "luffy-services" not in html and "</body>" in html:
-        html = html.replace("</body>", PWA_CONNECTORS_SCRIPT + "</body>", 1)
     return html
 VOICE_NAME = os.getenv("VOICE_NAME", "en-IN-PrabhatNeural").strip()
 
