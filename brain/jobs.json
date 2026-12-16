@@ -1,4 +1,15 @@
 {
+  "0541f": {
+    "id": "0541f",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Hii",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 11:22 IST",
+    "started_ts": 1797400348.7517257
+  },
   "b793b": {
     "id": "b793b",
     "chat_id": "7802477160",
@@ -274,17 +285,5 @@
     "started_at": "2026-12-16 03:36 IST",
     "started_ts": 1797372400.5598493,
     "finished_at": "2026-12-16 03:37 IST"
-  },
-  "94095": {
-    "id": "94095",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "create_automation se Agent 2 (email_sender) ka compact Python script (under 80 lines) bana kar save kar: Mon-Fri 8:00 AM",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-16 03:35 IST",
-    "started_ts": 1797372347.1729052,
-    "finished_at": "2026-12-16 03:36 IST"
   }
 }
