@@ -434,6 +434,7 @@
     });
     tidyRows();
     mountVaultSection();
+    wireVaultRow();
   }
 
   // One delegated handler for every switch: the design wraps each switch in a
@@ -457,6 +458,23 @@
     SETTINGS[key] = next;
     saveSetting(key, next);
   }, true);
+
+  function wireVaultRow() {
+    rowFor('Vault').forEach(function (row) {
+      if (row.querySelector('.lumis-soon')) { return; }
+      row.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var list = document.getElementById('lumis-vault-list');
+        var box = list ? list.closest('section') : null;
+        if (!box) { return; }
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        box.style.transition = 'box-shadow .25s ease';
+        box.style.boxShadow = '0 0 0 2px #4F7BFF';
+        setTimeout(function () { box.style.boxShadow = 'none'; }, 1800);
+      }, true);
+    });
+  }
 
   function mountVaultSection() {
     var host = document.querySelector('main') || document.body;
