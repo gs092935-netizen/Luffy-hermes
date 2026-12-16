@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Instagram bhi ?",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 16:35 IST",
-    "started_ts": 1797419113.6528215
+    "started_ts": 1797419113.6528215,
+    "finished_at": "2026-12-16 16:35 IST"
   },
   "146b1": {
     "id": "146b1",
