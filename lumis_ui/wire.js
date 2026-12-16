@@ -293,10 +293,20 @@
 
   /* ------------------------------------------------------------------ edit */
   function wireEdit() {
-    var nameInput = document.getElementById('input-field-text');
+    // The design puts the component id on the wrapping <label>, not the input.
+    var nameInput = document.querySelector('#input-field-text input, [data-component-id="input-field-text"] input') || document.getElementById('input-field-text');
+    function fillName(name) {
+      if (!nameInput || !name) { return; }
+      nameInput.value = name;
+      nameInput.setAttribute('value', name);
+    }
     api('/api/agents').then(function (d) {
       var agent = ((d && d.agents) || []).filter(function (a) { return a.id === AGENT; })[0];
-      if (agent && nameInput) { nameInput.value = agent.name || ''; }
+      if (!agent) { return; }
+      fillName(agent.name || '');
+      // The screen's own script writes a placeholder name after load; re-apply ours.
+      setTimeout(function () { fillName(agent.name || ''); }, 400);
+      setTimeout(function () { fillName(agent.name || ''); }, 1200);
     });
     var done = null;
     document.querySelectorAll('button').forEach(function (el) {
