@@ -315,9 +315,12 @@ def mascots_payload() -> Dict[str, Any]:
         if not match:
             continue
         mascot_id = match.group(1).lower()
-        thumb = f"/static/mascots/{mascot_id}-128.png"
+        # Row/header avatar: tight crop of the main pose. Picker/full view keeps the whole sheet.
+        thumb = f"/static/mascots/{mascot_id}-avatar.png"
         large = f"/static/mascots/{mascot_id}-256.png"
-        if not os.path.exists(os.path.join(MASCOT_DIR, f"{mascot_id}-128.png")):
+        if not os.path.exists(os.path.join(MASCOT_DIR, f"{mascot_id}-avatar.png")):
+            thumb = f"/static/mascots/{mascot_id}-128.png"
+        if not os.path.exists(os.path.join(MASCOT_DIR, f"{mascot_id}-128.png")) and not os.path.exists(os.path.join(MASCOT_DIR, f"{mascot_id}-avatar.png")):
             thumb = f"/static/mascots/{name}"
         if not os.path.exists(os.path.join(MASCOT_DIR, f"{mascot_id}-256.png")):
             large = f"/static/mascots/{name}"
@@ -5544,12 +5547,6 @@ def poll_telegram() -> None:
             time.sleep(60)
     offset = 0
     log.info("Luffy %s started...", VERSION)
-    try:
-        _boot_link = make_login_link(base=PUBLIC_BASE_URL or "https://luffy-hermes.onrender.com")
-        if _boot_link:
-            log.info("Dashboard magic link (1h TTL): %s", _boot_link)
-    except Exception as _link_error:
-        log.warning("Magic link generation skipped: %s", _link_error)
     while True:
         try:
             res = tg_api("getUpdates", {"offset": offset, "timeout": 25}, timeout=35)

@@ -344,7 +344,7 @@ function mascotSrc(id, size) {
   return size === 'full' ? m.full : m.thumb;
 }
 function mascotHtml(agent, cls) {
-  const src = mascotSrc(agent.mascot_id, cls === 'sm' ? 'thumb' : 'full');
+  const src = mascotSrc(agent.mascot_id, (cls || '').indexOf('lg') >= 0 ? 'full' : 'thumb');
   if (src) return '<div class="mascot ' + (cls || '') + '"><img src="' + esc(src) + '" alt=""></div>';
   return '<div class="mascot blob ' + (cls || '') + '" style="--blob:' + esc(agent.color || '#4C7DFF') + ';--blob2:' + esc(shade(agent.color || '#4C7DFF', -35)) + '"></div>';
 }
@@ -518,7 +518,7 @@ function renderFeed() {
   const feed = $('feed');
   if (!msgs.length) {
     const agent = state.agents.find(a => a.id === state.chatAgentId) || {};
-    feed.innerHTML = '<div class="empty" style="padding:36px 8px">' + mascotHtml(agent) +
+    feed.innerHTML = '<div class="empty" style="padding:36px 8px">' + mascotHtml(agent, 'lg') +
       '<h2>' + esc(agent.name || 'Agent') + '</h2><p>' + esc(agent.persona || 'Pehla message bhejo, baaki main sambhal lunga.') + '</p></div>';
     return;
   }
