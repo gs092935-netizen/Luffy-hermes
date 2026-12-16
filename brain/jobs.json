@@ -1,4 +1,15 @@
 {
+  "146b1": {
+    "id": "146b1",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "What can u do with agent reach ?",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 15:50 IST",
+    "started_ts": 1797416452.0665698
+  },
   "7c305": {
     "id": "7c305",
     "chat_id": "7802477160",
@@ -277,16 +288,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-16 03:51 IST",
     "started_ts": 1797373313.3677754
-  },
-  "74ec8": {
-    "id": "74ec8",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Jo",
-    "status": "ERROR",
-    "activity": "Thinking",
-    "started_at": "2026-12-16 03:51 IST",
-    "started_ts": 1797373310.7483203
   }
 }
