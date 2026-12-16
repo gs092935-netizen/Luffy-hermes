@@ -4289,6 +4289,27 @@ self.addEventListener('fetch', event => {
 });'''
 
 
+def connectors_status() -> Dict[str, Any]:
+    """Which integrations actually have a credential right now (booleans only, no secrets)."""
+    def has(name: str, env_val: str = "") -> bool:
+        return bool((_vault_secret(name) or env_val or "").strip())
+
+    steel = has("STEEL_API_KEY")
+    items = [
+        {"id": "groq", "label": "Groq (LLM)", "connected": has("GROQ_API_KEY", GROQ_API_KEY)},
+        {"id": "nvidia", "label": "NVIDIA (LLM)", "connected": has("NVIDIA_API_KEY", NVIDIA_API_KEY)},
+        {"id": "telegram", "label": "Telegram bot", "connected": bool(TELEGRAM_BOT_TOKEN)},
+        {"id": "steel", "label": "Steel cloud browser", "connected": steel},
+        {"id": "daytona", "label": "Daytona sandbox", "connected": bool(DAYTONA_API_KEY)},
+        {"id": "search", "label": "Web search", "connected": steel},
+        {"id": "vault", "label": "Encrypted vault", "connected": bool(LUMIS_VAULT)},
+        {"id": "github", "label": "GitHub brain", "connected": bool(GITHUB_TOKEN and GITHUB_REPO)},
+        {"id": "composio", "label": "Composio", "connected": bool(os.getenv("COMPOSIO_API_KEY", "").strip())},
+        {"id": "mem0", "label": "Mem0 memory", "connected": bool(os.getenv("MEM0_API_KEY", "").strip())},
+    ]
+    return {"ok": True, "version": VERSION, "connectors": items}
+
+
 def app_snapshot() -> Dict[str, Any]:
     with STATE_LOCK:
         jobs = sorted(ACTIVE_JOBS.values(), key=lambda x: x.get("started_ts", 0), reverse=True)[:20]
@@ -4431,6 +4452,15 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             self.wfile.write(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5ab1ff"/><stop offset="1" stop-color="#3667ff"/></linearGradient></defs><rect width="128" height="128" rx="32" fill="#07111f"/><rect x="16" y="16" width="96" height="96" rx="27" fill="url(#g)"/><text x="64" y="83" text-anchor="middle" font-family="Arial,sans-serif" font-size="62" font-weight="800" fill="#061426">H</text></svg>')
+            return
+
+        if parsed.path == "/api/connectors/status":
+            # Booleans only (connected / not connected) - no key names or values.
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(connectors_status(), ensure_ascii=False).encode("utf-8"))
             return
 
         if parsed.path == "/api/snapshot":
