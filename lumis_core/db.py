@@ -445,3 +445,20 @@ def kv_items(prefix: str = "") -> Optional[Dict[str, Any]]:
         return out
 
     return _guard("kv_items", None, _do)
+
+
+def agent_messages(agent_id: str, limit: int = 60) -> Optional[List[Dict[str, Any]]]:
+    """Newest messages for one agent, oldest first, for the chat screen."""
+    def _do() -> List[Dict[str, Any]]:
+        with _connection() as conn:
+            rows = conn.execute(
+                "SELECT role, content, created_at FROM messages WHERE agent_id=%s "
+                "ORDER BY created_at DESC, id DESC LIMIT %s",
+                (str(agent_id or DEFAULT_AGENT_ID)[:32], int(limit)),
+            ).fetchall()
+        return [
+            {"role": row["role"], "content": row["content"], "ts": _ist_str(row["created_at"])}
+            for row in reversed(rows)
+        ]
+
+    return _guard("agent_messages", None, _do)
