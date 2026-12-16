@@ -1,0 +1,25 @@
+{
+  "agents": [
+    {
+      "id": "luffy",
+      "name": "Luffy",
+      "persona": "",
+      "model": "",
+      "color": "#4F7BFF",
+      "mascot_id": "mascot-01",
+      "created_at": "",
+      "is_default": true
+    },
+    {
+      "id": "test",
+      "name": "Test",
+      "persona": "Tum ek test agent ho, chhote jawab do",
+      "model": "",
+      "color": "#8B5CF6",
+      "mascot_id": "mascot-02",
+      "created_at": "2026-12-16 23:48 IST",
+      "is_default": false
+    }
+  ],
+  "updated_at": "2026-12-16 23:48 IST"
+}
