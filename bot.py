@@ -1948,6 +1948,7 @@ def call_llm(
         if not res.get("content") and not res.get("tool_calls"):
             raise LlmProviderError(f"{label}: empty content and no tool_calls")
         res["provider"] = label
+        log.info("LLM answered by %s", label)
         return res
 
     def _saved_profiles() -> List[Dict[str, Any]]:
@@ -4775,7 +4776,20 @@ def poll_telegram() -> None:
             time.sleep(5)
 
 
+def llm_self_check() -> None:
+    """One real completion at boot so the live routing is provable from the logs alone."""
+    try:
+        res = call_llm([{"role": "user", "content": "Reply with exactly: OK"}], mode="censored", tools=None, max_tokens=16)
+        if res.get("content"):
+            log.info("LLM self-check OK via %s (fallback_used=%s)", res.get("provider"), res.get("fallback_used"))
+        else:
+            log.warning("LLM self-check FAILED: %s", res.get("errors"))
+    except Exception as exc:
+        log.warning("LLM self-check error: %s", redact_secrets(str(exc)))
+
+
 def main() -> None:
+    threading.Thread(target=llm_self_check, daemon=True).start()
     threading.Thread(target=start_http_server, daemon=True).start()
     threading.Thread(target=bootstrap_brain, daemon=True).start()
     threading.Thread(target=scheduler_loop, daemon=True).start()
