@@ -222,3 +222,4 @@
 {"ts": "2026-12-16 22:29 IST", "chat_id": "7802477160", "event": "tool:web_search", "detail": "{\"query\": \"site:reddit.com r/india top news today India\", \"max_results\": 8}"}
 {"ts": "2026-12-16 22:29 IST", "chat_id": "7802477160", "event": "tool:web_search", "detail": "{\"query\": \"reddit india news top posts today\", \"max_results\": 8}"}
 {"ts": "2026-12-16 22:29 IST", "chat_id": "7802477160", "event": "tool:fetch_reddit", "detail": "{\"query_or_url\": \"india\"}"}
+{"ts": "2026-12-16 22:29 IST", "chat_id": "7802477160", "event": "tool:fetch_web", "detail": "{\"url\": \"https://html.duckduckgo.com/html/?q=site:reddit.com+r%2Findia+news\"}"}
