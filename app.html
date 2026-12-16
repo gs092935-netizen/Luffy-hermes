@@ -406,11 +406,14 @@ function loadLibrary() {
     }
     $('libraryList').innerHTML = '';
     items.forEach(f => {
-      const name = f.name || f.filename || f.path || 'file';
+      const name = f.title || f.name || f.filename || f.path || f.id || 'file';
+      const size = f.size_bytes ? (f.size_bytes > 1024 ? Math.round(f.size_bytes / 1024) + ' KB' : f.size_bytes + ' B') : '';
+      const sub = [f.meta, f.type, size].filter(Boolean).join(' · ');
+      let href = f.url || '';
+      if (href && href.indexOf('key=') === -1) href += (href.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(KEY);
       const card = el('div', 'card');
-      card.innerHTML = '<div class="row"><div class="grow"><h3>' + name + '</h3><p>' +
-        [f.type || f.mime_type, f.size_human || f.size, f.created || f.ts].filter(Boolean).join(' · ') + '</p></div>' +
-        (f.url ? '<a class="btn" href="' + f.url + '" target="_blank" rel="noopener">Open</a>' : '') + '</div>';
+      card.innerHTML = '<div class="row"><div class="grow"><h3>' + name + '</h3><p>' + sub + '</p></div>' +
+        (href ? '<a class="btn" href="' + href + '" target="_blank" rel="noopener">Open</a>' : '') + '</div>';
       $('libraryList').appendChild(card);
     });
   }).catch(() => { $('libraryList').innerHTML = '<div class="card"><p>Library load failed.</p></div>'; });
