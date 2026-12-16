@@ -9,17 +9,7 @@
       "mascot_id": "mascot-01",
       "created_at": "2026-12-17 00:58 IST",
       "is_default": true
-    },
-    {
-      "id": "test2",
-      "name": "Test2",
-      "persona": "Tum ek test agent ho, chhote jawab do",
-      "model": "",
-      "color": "#8B5CF6",
-      "mascot_id": "mascot-03",
-      "created_at": "2026-12-17 01:11 IST",
-      "is_default": false
     }
   ],
-  "updated_at": "2026-12-17 01:11 IST"
+  "updated_at": "2026-12-17 01:13 IST"
 }
