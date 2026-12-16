@@ -89,7 +89,7 @@ asyncio.run(main())
             "command": f"DISPLAY=:99 python3 -c {json.dumps(remote_script)}",
         }
 
-        target_url = f"{cfg['api_url']}/workspaces/{cfg['workspace_id']}/toolbox/process/execute"
+        target_url = f"{cfg['api_url']}/toolbox/{cfg['workspace_id']}/toolbox/process/execute"
         async with httpx.AsyncClient(timeout=60.0) as client:
             resp = await client.post(target_url, headers=headers, json=exec_payload)
             if resp.status_code >= 400:
@@ -107,3 +107,4 @@ asyncio.run(main())
             "text": parsed.get("text", ""),
             "screenshot_data_url": f"data:image/png;base64,{parsed.get('screenshot_b64', '')}",
         }
+
