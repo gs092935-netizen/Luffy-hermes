@@ -11,4 +11,5 @@ COPY icon-512.png /app/icon-512.png
 COPY apple-touch-icon.png /app/apple-touch-icon.png
 COPY lumis_core /app/lumis_core
 COPY lumis_ui /app/lumis_ui
+COPY static /app/static
 CMD ["python3", "-u", "/app/bot.py"]

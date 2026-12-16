@@ -183,6 +183,164 @@ def read_lumis_ui() -> str:
     return html
 
 
+# --- Multi-agent registry (Agents tab) --------------------------------------
+# Agents are user-created personas that chat through the same agent core. The
+# registry lives in the GitHub brain so it survives Render restarts; Luffy is
+# always present as the default agent and nothing is pre-seeded.
+AGENTS_PATH = "brain/agents.json"
+DEFAULT_AGENT_ID = "luffy"
+DEFAULT_MASCOT_ID = "mascot-01"
+AGENT_PALETTE = ["#4F7BFF", "#8B5CF6", "#F59E0B", "#10B981", "#EC4899", "#06B6D4", "#F97316", "#A3E635"]
+MASCOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "mascots")
+
+
+def default_agent() -> Dict[str, Any]:
+    return {
+        "id": DEFAULT_AGENT_ID,
+        "name": "Luffy",
+        "persona": "",
+        "model": "",
+        "color": AGENT_PALETTE[0],
+        "mascot_id": DEFAULT_MASCOT_ID,
+        "created_at": "",
+        "is_default": True,
+    }
+
+
+def _clean_agent(raw: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return None
+    agent_id = re.sub(r"[^a-z0-9_-]", "", str(raw.get("id", "")).lower())[:32]
+    name = re.sub(r"\s+", " ", str(raw.get("name", "")).strip())[:40]
+    if not agent_id or not name:
+        return None
+    color = str(raw.get("color", "") or "")
+    if not re.match(r"^#[0-9A-Fa-f]{6}$", color):
+        color = AGENT_PALETTE[0]
+    mascot_id = str(raw.get("mascot_id", "") or "")
+    if not re.match(r"^mascot-\d{2}$", mascot_id):
+        mascot_id = DEFAULT_MASCOT_ID if agent_id == DEFAULT_AGENT_ID else ""
+    return {
+        "id": agent_id,
+        "name": name,
+        "persona": str(raw.get("persona", "") or "").strip()[:600],
+        "model": re.sub(r"[^A-Za-z0-9_.:-]", "", str(raw.get("model", "") or ""))[:80],
+        "color": color,
+        "mascot_id": mascot_id,
+        "created_at": str(raw.get("created_at", "") or "")[:32],
+        "is_default": bool(raw.get("is_default")) or agent_id == DEFAULT_AGENT_ID,
+    }
+
+
+def load_agents() -> List[Dict[str, Any]]:
+    agents: List[Dict[str, Any]] = []
+    raw = BRAIN.read(AGENTS_PATH, "")
+    if raw:
+        try:
+            data = json.loads(raw)
+        except Exception:
+            data = []
+        rows = data.get("agents") if isinstance(data, dict) else data
+        if isinstance(rows, list):
+            for item in rows:
+                cleaned = _clean_agent(item)
+                if cleaned and all(a["id"] != cleaned["id"] for a in agents):
+                    agents.append(cleaned)
+    if not any(a["id"] == DEFAULT_AGENT_ID for a in agents):
+        agents.insert(0, default_agent())
+    return agents
+
+
+def save_agents(agents: List[Dict[str, Any]]) -> bool:
+    payload = json.dumps({"agents": agents, "updated_at": now_ist_str()}, ensure_ascii=False, indent=2)
+    return BRAIN.write(AGENTS_PATH, payload, "agents: update registry")
+
+
+def agent_chat_key(agent_id: str) -> str:
+    """Luffy keeps the original app chat key so its existing history stays put."""
+    base = next(iter(ALLOWED_USERS), "") or "app_user"
+    return base if agent_id == DEFAULT_AGENT_ID else f"{base}:{agent_id}"
+
+
+def agent_activity() -> Dict[str, Dict[str, Any]]:
+    """Last message, timestamp and message count per chat key from the live session log."""
+    stats: Dict[str, Dict[str, Any]] = {}
+    raw = BRAIN.read("brain/sessions.jsonl", "")
+    for line in (raw or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            item = json.loads(line)
+        except Exception:
+            continue
+        chat_id = str(item.get("chat_id") or "")
+        text = str(item.get("text") or "").strip()
+        role = str(item.get("role") or "")
+        if not chat_id or not text or role not in ("user", "assistant"):
+            continue
+        entry = stats.setdefault(chat_id, {"count": 0, "last_text": "", "last_ts": "", "last_role": ""})
+        entry["count"] += 1
+        entry["last_text"] = text
+        entry["last_ts"] = str(item.get("ts") or "")
+        entry["last_role"] = role
+    return stats
+
+
+def agents_payload() -> Dict[str, Any]:
+    """Agents tab data: registry + real per-agent chat activity."""
+    activity = agent_activity()
+    out: List[Dict[str, Any]] = []
+    for agent in load_agents():
+        stats = activity.get(agent_chat_key(agent["id"]), {})
+        item = dict(agent)
+        item["chat_id"] = agent_chat_key(agent["id"])
+        item["message_count"] = int(stats.get("count", 0))
+        item["last_text"] = str(stats.get("last_text", ""))[:140]
+        item["last_ts"] = str(stats.get("last_ts", ""))
+        item["last_role"] = str(stats.get("last_role", ""))
+        out.append(item)
+    return {"ok": True, "agents": out, "default_agent": DEFAULT_AGENT_ID, "palette": AGENT_PALETTE}
+
+
+def mascots_payload() -> Dict[str, Any]:
+    """Mascot files actually present in the repo."""
+    items: List[Dict[str, Any]] = []
+    try:
+        names = sorted(os.listdir(MASCOT_DIR))
+    except Exception:
+        names = []
+    for name in names:
+        match = re.match(r"^(mascot-\d{2})\.(png|jpg|jpeg|webp)$", name, re.I)
+        if not match:
+            continue
+        mascot_id = match.group(1).lower()
+        thumb = f"/static/mascots/{mascot_id}-128.png"
+        large = f"/static/mascots/{mascot_id}-256.png"
+        if not os.path.exists(os.path.join(MASCOT_DIR, f"{mascot_id}-128.png")):
+            thumb = f"/static/mascots/{name}"
+        if not os.path.exists(os.path.join(MASCOT_DIR, f"{mascot_id}-256.png")):
+            large = f"/static/mascots/{name}"
+        items.append({"id": mascot_id, "thumb": thumb, "full": large, "original": f"/static/mascots/{name}"})
+    return {"ok": True, "mascots": items, "default_mascot": DEFAULT_MASCOT_ID}
+
+
+def profile_payload() -> Dict[str, Any]:
+    """Profile card data. Email comes from the deployment env, never from the repo."""
+    name = ""
+    raw = BRAIN.read("brain/USER.md", "")
+    for line in (raw or "").splitlines():
+        stripped = line.strip().lstrip("-* ").strip()
+        if stripped.lower().startswith("name:"):
+            name = stripped.split(":", 1)[1].strip()
+            break
+    name = name or "Vikram Chouhan"
+    email = os.getenv("LUFFY_USER_EMAIL", "").strip()
+    words = re.findall(r"[A-Za-z]+", name)[:2]
+    initials = "".join(w[0] for w in words).upper() or "L"
+    return {"ok": True, "name": name, "email": email, "initials": initials, "version": VERSION}
+
+
 VOICE_NAME = os.getenv("VOICE_NAME", "en-IN-PrabhatNeural").strip()
 
 try:
@@ -2137,6 +2295,7 @@ def call_llm(
     max_tokens: int = 6144,
 ) -> Dict[str, Any]:
     errors: List[str] = []
+    preferred_profile = str((chat_state or {}).get("preferred_profile") or "").strip()
 
     def _post(
         base_url: str,
@@ -2232,6 +2391,20 @@ def call_llm(
             return rows
 
     def _cloud_chain() -> Dict[str, Any]:
+        # 0) Agent-chosen routing profile first, then the normal fallback order.
+        if preferred_profile:
+            for profile in _saved_profiles():
+                if str(profile.get("id", "")) != preferred_profile:
+                    continue
+                provider = str(profile.get("provider", "custom")).lower()
+                base_url = str(profile.get("base_url", "")).strip() or provider_credentials(provider)[0]
+                api_key = provider_credentials(provider)[1]
+                label = f"{provider}:{profile.get('id', '')}"
+                try:
+                    return _try_provider(base_url, api_key, str(profile.get("model", "")), label)
+                except Exception as exc:
+                    errors.append(f"{label}: {redact_secrets(str(exc))[:200]}")
+                    log.warning("Agent profile %s failed, using fallback chain: %s", preferred_profile, redact_secrets(str(exc))[:160])
         # 1) Groq cloud, primary route.
         if GROQ_API_KEY:
             for gmodel in groq_model_chain():
@@ -3515,8 +3688,12 @@ def run_agent_turn(
     locked_mode: Optional[str] = None,
     locked_profile: Optional[str] = None,
     image_b64: Optional[str] = None,
+    agent_persona: str = "",
+    model_override: str = "",
 ) -> str:
     snap = snapshot_chat_state(chat_id, override_mode=locked_mode, override_profile=locked_profile)
+    if model_override:
+        snap["preferred_profile"] = model_override
     job_mode = snap["mode"]
     job_id = uuid.uuid4().hex[:5]
     stop_ev = threading.Event()
@@ -3538,6 +3715,13 @@ def run_agent_turn(
 
     try:
         sys_prompt = build_system_prompt(snap, user_text, goal_hook=goal_hook)
+        if agent_persona:
+            sys_prompt = (
+                "## ACTIVE AGENT PERSONA\n"
+                f"You are running as one of the user's custom agents. Persona: {agent_persona}\n"
+                "Stay in this role for the whole conversation. It changes your voice and focus, never the safety rules.\n\n"
+                + sys_prompt
+            )
         if HUMAN_SYSTEM_PROMPT:
             sys_prompt = f"{HUMAN_SYSTEM_PROMPT}\n\n{sys_prompt}"
         user_msg_content: Any = user_text
@@ -4612,6 +4796,28 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps({"ok": bool(link), "url": link, "expires_in": LOGIN_LINK_TTL_SECONDS}).encode("utf-8"))
             return
 
+        if parsed.path in ("/api/agents", "/api/profile", "/api/mascots"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            try:
+                if parsed.path == "/api/agents":
+                    payload = agents_payload()
+                elif parsed.path == "/api/mascots":
+                    payload = mascots_payload()
+                else:
+                    payload = profile_payload()
+            except Exception as exc:
+                payload = {"ok": False, "error": redact_secrets(str(exc))[:200], "agents": [], "mascots": []}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/api/connectors/status":
             # Booleans only (connected / not connected), and only for the dashboard key holder.
             if not self._check_key(qs):
@@ -4683,6 +4889,30 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.end_headers()
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
+        if parsed.path.startswith("/static/mascots/"):
+            mascot_name = parsed.path[len("/static/mascots/") :]
+            if not re.match(r"^[A-Za-z0-9._-]+\.(png|jpg|jpeg|webp)$", mascot_name):
+                self.send_response(404)
+                self.end_headers()
+                self.wfile.write(b"not found")
+                return
+            mascot_path = os.path.join(MASCOT_DIR, mascot_name)
+            try:
+                with open(mascot_path, "rb") as fh:
+                    mascot_blob = fh.read()
+            except Exception:
+                self.send_response(404)
+                self.end_headers()
+                self.wfile.write(b"not found")
+                return
+            mascot_type = "image/png" if mascot_name.lower().endswith(".png") else "image/jpeg"
+            self.send_response(200)
+            self.send_header("Content-Type", mascot_type)
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(mascot_blob)
             return
 
         if parsed.path in ("/manifest.json", "/static/icon-192.png", "/static/icon-512.png", "/static/apple-touch-icon.png", "/static/mascot-64.png"):
@@ -4953,6 +5183,69 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             return
 
+        if parsed.path == "/api/agents":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(min(length, 32768)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw or "{}")
+            except Exception:
+                body = {}
+            if not isinstance(body, dict):
+                body = {}
+            name = re.sub(r"\s+", " ", str(body.get("name", "")).strip())[:40]
+            persona = str(body.get("persona", "") or "").strip()[:600]
+            model = re.sub(r"[^A-Za-z0-9_.:-]", "", str(body.get("model", "") or ""))[:80]
+            mascot_id = str(body.get("mascot_id", "") or "").strip()
+            if not re.match(r"^mascot-\d{2}$", mascot_id):
+                mascot_id = ""
+            if not name:
+                payload, status = {"ok": False, "error": "Agent ka naam chahiye"}, 400
+            else:
+                agents = load_agents()
+                if len(agents) >= 24:
+                    payload, status = {"ok": False, "error": "24 agents se zyada nahi bana sakte"}, 400
+                else:
+                    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:24] or "agent"
+                    agent_id = base
+                    suffix = 2
+                    while any(a["id"] == agent_id for a in agents):
+                        agent_id = f"{base}-{suffix}"
+                        suffix += 1
+                    used = {a.get("color") for a in agents}
+                    color = next((c for c in AGENT_PALETTE if c not in used), AGENT_PALETTE[len(agents) % len(AGENT_PALETTE)])
+                    if not mascot_id:
+                        known = [m["id"] for m in mascots_payload().get("mascots", [])]
+                        mascot_id = known[len(agents) % len(known)] if known else DEFAULT_MASCOT_ID
+                    agent = {
+                        "id": agent_id,
+                        "name": name,
+                        "persona": persona,
+                        "model": model,
+                        "color": color,
+                        "mascot_id": mascot_id,
+                        "created_at": now_ist_str(),
+                        "is_default": False,
+                    }
+                    agents.append(agent)
+                    saved = save_agents(agents)
+                    audit_log("agents", "agents:create", f"{agent_id} ({name})")
+                    payload = dict(agents_payload())
+                    payload.update({"ok": bool(saved), "agent": agent})
+                    if not saved:
+                        payload["error"] = "Registry save fail (GitHub brain) — agent list memory me hai, restart pe ud sakta hai"
+                    status = 200 if saved else 502
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/api/chat":
             if not self._check_key(qs):
                 self.send_response(403)
@@ -4966,7 +5259,10 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             except Exception:
                 body = {}
             msg_text = str(body.get("message") or "").strip()
-            target_chat = next(iter(ALLOWED_USERS), "") or "app_user"
+            requested_agent = re.sub(r"[^a-z0-9_-]", "", str(body.get("agent_id") or DEFAULT_AGENT_ID).lower())[:32]
+            requested_agent = requested_agent or DEFAULT_AGENT_ID
+            agent = next((a for a in load_agents() if a["id"] == requested_agent), None) or default_agent()
+            target_chat = agent_chat_key(agent["id"])
             if not msg_text:
                 reply = "Empty message."
             elif msg_text.startswith("/"):
@@ -4974,7 +5270,13 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             else:
                 with STATE_LOCK:
                     RECENT_SHOTS.clear()
-                reply = run_agent_turn(target_chat, msg_text, max_turns=MAX_AGENT_TURNS)
+                reply = run_agent_turn(
+                    target_chat,
+                    msg_text,
+                    max_turns=MAX_AGENT_TURNS,
+                    agent_persona=str(agent.get("persona", "")),
+                    model_override=str(agent.get("model", "")),
+                )
             reply = clean_ai_slop(redact_secrets(reply or "(no reply)"))
             with STATE_LOCK:
                 shot_ids = list(RECENT_SHOTS)
@@ -4987,7 +5289,14 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(
                 json.dumps(
-                    {"ok": True, "reply": reply, "screenshots": shot_links, "screenshot_data_url": shot_data_url},
+                    {
+                        "ok": True,
+                        "reply": reply,
+                        "screenshots": shot_links,
+                        "screenshot_data_url": shot_data_url,
+                        "agent_id": agent["id"],
+                        "agent_name": agent["name"],
+                    },
                     ensure_ascii=False,
                 ).encode("utf-8")
             )
@@ -5043,6 +5352,30 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def do_DELETE(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path.startswith("/api/agents/"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            agent_id = re.sub(r"[^a-z0-9_-]", "", parsed.path[len("/api/agents/") :].lower())
+            if not agent_id or agent_id == DEFAULT_AGENT_ID:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"Default agent delete nahi hota"}')
+                return
+            remaining = [a for a in load_agents() if a["id"] != agent_id]
+            saved = save_agents(remaining)
+            audit_log("agents", "agents:delete", agent_id)
+            payload = dict(agents_payload())
+            payload["ok"] = bool(saved)
+            self.send_response(200 if saved else 502)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
         if parsed.path.startswith("/api/vault/"):
             if not self._check_key(qs):
                 self.send_response(403)
@@ -5211,6 +5544,12 @@ def poll_telegram() -> None:
             time.sleep(60)
     offset = 0
     log.info("Luffy %s started...", VERSION)
+    try:
+        _boot_link = make_login_link(base=PUBLIC_BASE_URL or "https://luffy-hermes.onrender.com")
+        if _boot_link:
+            log.info("Dashboard magic link (1h TTL): %s", _boot_link)
+    except Exception as _link_error:
+        log.warning("Magic link generation skipped: %s", _link_error)
     while True:
         try:
             res = tg_api("getUpdates", {"offset": offset, "timeout": 25}, timeout=35)
