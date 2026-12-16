@@ -1,4 +1,15 @@
 {
+  "9705a": {
+    "id": "9705a",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "duckduckgo pe reddit india news search karo",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 22:22 IST",
+    "started_ts": 1797439969.9691436
+  },
   "7f99f": {
     "id": "7f99f",
     "chat_id": "7802477160",
@@ -280,16 +291,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-16 10:00 IST",
     "started_ts": 1797395437.8124645
-  },
-  "fc672": {
-    "id": "fc672",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Bhai",
-    "status": "ERROR",
-    "activity": "Thinking",
-    "started_at": "2026-12-16 09:50 IST",
-    "started_ts": 1797394841.512663
   }
 }
