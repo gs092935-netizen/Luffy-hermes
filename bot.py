@@ -174,6 +174,17 @@ DESIGN_SCREENS = {
     "settings": "design_settings.html",
     "create": "design_create_bot.html",
 }
+WIRE_JS_PATH = os.path.join(DESIGN_DIR, "lumis_ui", "wire.js")
+WIRE_TAG = '<script src="/app/wire.js" defer></script>'
+
+
+def inject_wire_js(html: str) -> str:
+    """Add the behaviour layer to a Stitch screen without touching its markup."""
+    if not html or "/app/wire.js" in html:
+        return html
+    if "</body>" in html:
+        return html.replace("</body>", WIRE_TAG + "\n</body>", 1)
+    return html + WIRE_TAG
 
 
 def read_design_screen(slug: str) -> str:
@@ -4927,6 +4938,46 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(b"Login link expired or invalid. Ask Luffy for a fresh one.")
             return
 
+        if parsed.path == "/api/messages":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            requested = re.sub(r"[^a-z0-9_-]", "", (qs.get("agent_id") or [DEFAULT_AGENT_ID])[0].lower())[:32]
+            agent = next((a for a in load_agents() if a["id"] == (requested or DEFAULT_AGENT_ID)), None) or default_agent()
+            limit = 60
+            try:
+                limit = max(1, min(200, int((qs.get("limit") or ["60"])[0])))
+            except Exception:
+                limit = 60
+            messages: List[Dict[str, str]] = []
+            if LUMIS_DB is not None and LUMIS_DB.enabled():
+                rows = LUMIS_DB.agent_messages(agent["id"], limit)
+                if rows:
+                    messages = [{"role": r["role"], "text": r["content"], "ts": r["ts"]} for r in rows]
+            if not messages:
+                chat_id = agent_chat_key(agent["id"])
+                raw_log = BRAIN.read("brain/sessions.jsonl", "")
+                for line in (raw_log or "").splitlines():
+                    try:
+                        item = json.loads(line)
+                    except Exception:
+                        continue
+                    if str(item.get("chat_id")) != chat_id:
+                        continue
+                    if str(item.get("role")) not in ("user", "assistant"):
+                        continue
+                    messages.append({"role": str(item.get("role")), "text": str(item.get("text") or ""), "ts": str(item.get("ts") or "")})
+                messages = messages[-limit:]
+            payload = {"ok": True, "agent": {"id": agent["id"], "name": agent["name"], "mascot_id": agent.get("mascot_id", "")}, "messages": messages}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path in ("/api/sessions", "/api/session"):
             if not self._check_key(qs):
                 self.send_response(403)
@@ -5186,6 +5237,20 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             return
 
+        if parsed.path == "/app/wire.js":
+            js = ""
+            try:
+                with open(WIRE_JS_PATH, "r", encoding="utf-8") as fh:
+                    js = fh.read()
+            except Exception as exc:
+                log.warning("wire.js unreadable: %s", exc)
+            self.send_response(200 if js else 404)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(js.encode("utf-8"))
+            return
+
         if parsed.path == "/app" or parsed.path.startswith("/app/"):
             if not self._check_key(qs):
                 self.send_response(403)
@@ -5197,7 +5262,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 ui_html = read_lumis_ui() or render_mobile_app_html(provided_key)
             else:
                 slug = parsed.path[len("/app/"):].strip("/").lower() if parsed.path != "/app" else "chat"
-                ui_html = read_design_screen(slug)
+                ui_html = inject_wire_js(read_design_screen(slug))
                 if not ui_html:
                     self.send_response(404)
                     self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -5419,6 +5484,55 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                     if not saved:
                         payload["error"] = "Registry save fail (GitHub brain) — agent list memory me hai, restart pe ud sakta hai"
                     status = 200 if saved else 502
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
+        if parsed.path.startswith("/api/agents/") and parsed.path != "/api/agents":
+            # POST /api/agents/<id> — rename / persona / mascot / model update
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            agent_id = re.sub(r"[^a-z0-9_-]", "", parsed.path[len("/api/agents/") :].lower())
+            if not agent_id:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"agent id required"}')
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(min(length, 32768)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw or "{}")
+            except Exception:
+                body = {}
+            if not isinstance(body, dict):
+                body = {}
+            agents = load_agents()
+            target = next((a for a in agents if a["id"] == agent_id), None)
+            if not target:
+                payload, status = {"ok": False, "error": "Agent nahi mila"}, 404
+            else:
+                if str(body.get("name", "")).strip():
+                    target["name"] = re.sub(r"\s+", " ", str(body.get("name")).strip())[:40]
+                if "persona" in body:
+                    target["persona"] = str(body.get("persona") or "").strip()[:600]
+                mascot_id = str(body.get("mascot_id") or "").strip()
+                if re.match(r"^mascot-\d{2}$", mascot_id):
+                    target["mascot_id"] = mascot_id
+                model = re.sub(r"[^A-Za-z0-9_.:-]", "", str(body.get("model") or ""))[:80]
+                if model:
+                    target["model"] = model
+                saved = save_agents(agents)
+                audit_log("agents", "agents:update", agent_id)
+                payload = dict(agents_payload())
+                payload.update({"ok": bool(saved), "agent": target})
+                status = 200 if saved else 502
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
