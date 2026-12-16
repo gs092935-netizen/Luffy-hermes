@@ -67,7 +67,7 @@ except Exception:
 # ---------------------------------------------------------------------------
 # Configuration & Environment
 # ---------------------------------------------------------------------------
-VERSION = "Beast v7.3 (Lumis Core: Encrypted Vault + Unified Router + Daytona Browser)"
+VERSION = "Beast v7.4 (Lumis Core: Postgres Durable State + Vault + Router + Daytona Browser)"
 START_TIME = time.time()
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -256,7 +256,8 @@ def _clean_agent(raw: Any) -> Optional[Dict[str, Any]]:
     }
 
 
-def load_agents() -> List[Dict[str, Any]]:
+def _brain_agents() -> List[Dict[str, Any]]:
+    """Agents as stored in the GitHub brain (the pre-Postgres registry)."""
     agents: List[Dict[str, Any]] = []
     raw = BRAIN.read(AGENTS_PATH, "")
     if raw:
@@ -270,14 +271,41 @@ def load_agents() -> List[Dict[str, Any]]:
                 cleaned = _clean_agent(item)
                 if cleaned and all(a["id"] != cleaned["id"] for a in agents):
                     agents.append(cleaned)
+    return agents
+
+
+def load_agents() -> List[Dict[str, Any]]:
+    agents: List[Dict[str, Any]] = []
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        rows = LUMIS_DB.list_agents()
+        if rows:
+            for item in rows:
+                cleaned = _clean_agent(item)
+                if cleaned and all(a["id"] != cleaned["id"] for a in agents):
+                    agents.append(cleaned)
+        elif rows is not None:
+            # First boot on Postgres: carry the existing registry across once.
+            agents = _brain_agents()
+            if agents:
+                LUMIS_DB.save_agents(agents)
+    if not agents:
+        agents = _brain_agents()
     if not any(a["id"] == DEFAULT_AGENT_ID for a in agents):
         agents.insert(0, default_agent())
+        if LUMIS_DB is not None and LUMIS_DB.enabled():
+            LUMIS_DB.save_agents(agents)
     return agents
 
 
 def save_agents(agents: List[Dict[str, Any]]) -> bool:
     payload = json.dumps({"agents": agents, "updated_at": now_ist_str()}, ensure_ascii=False, indent=2)
-    return BRAIN.write(AGENTS_PATH, payload, "agents: update registry")
+    db_saved = False
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        db_saved = LUMIS_DB.save_agents(agents)
+    # The GitHub brain copy stays as a backup/rollback path; it is no longer the
+    # only durable place the registry lives.
+    brain_saved = BRAIN.write(AGENTS_PATH, payload, "agents: update registry")
+    return bool(db_saved or brain_saved)
 
 
 def agent_chat_key(agent_id: str) -> str:
@@ -287,8 +315,14 @@ def agent_chat_key(agent_id: str) -> str:
 
 
 def agent_activity() -> Dict[str, Dict[str, Any]]:
-    """Last message, timestamp and message count per chat key from the live session log."""
+    """Last message, timestamp and message count per chat key (Postgres first)."""
     stats: Dict[str, Dict[str, Any]] = {}
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        rows = LUMIS_DB.activity()
+        if rows is not None:
+            for agent_id, item in rows.items():
+                stats[agent_chat_key(agent_id)] = dict(item)
+            return stats
     raw = BRAIN.read("brain/sessions.jsonl", "")
     for line in (raw or "").splitlines():
         line = line.strip()
@@ -377,6 +411,61 @@ except Exception as _store_error:
     log_store_error = str(_store_error)
 else:
     log_store_error = ""
+
+# App settings (theme, workspace, toggles, voice prefs) live in Postgres app_kv
+# when DATABASE_URL is set, and in the local SQLite store otherwise.
+SETTING_KEYS = {
+    "theme",
+    "workspace",
+    "routines",
+    "notifications",
+    "haptics",
+    "voice",
+    "voice_speed",
+    "voice_language",
+    "display_name",
+    "avatar",
+}
+
+
+def app_setting_get(key: str, default: Any = None) -> Any:
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        value = LUMIS_DB.kv_get("settings:" + key)
+        if value is not None:
+            return value
+    if LUMIS_STORE:
+        try:
+            return LUMIS_STORE.get_setting(key, default)
+        except Exception:
+            return default
+    return default
+
+
+def app_setting_set(key: str, value: Any) -> bool:
+    saved = False
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        saved = LUMIS_DB.kv_set("settings:" + key, value)
+    if LUMIS_STORE:
+        try:
+            LUMIS_STORE.set_setting(key, value)
+            saved = True
+        except Exception:
+            pass
+    return saved
+
+
+def app_settings_all() -> Dict[str, Any]:
+    data: Dict[str, Any] = {}
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        stored = LUMIS_DB.kv_items("settings:")
+        if stored:
+            data.update(stored)
+    for key, default in (("theme", "obsidian"), ("workspace", "personal")):
+        if key not in data:
+            data[key] = app_setting_get(key, default)
+    data.setdefault("theme", "obsidian")
+    data.setdefault("workspace", "personal")
+    return data
 
 # ---------------------------------------------------------------------------
 # Lumis core adapters: encrypted vault, unified model router, Daytona browser.
@@ -745,6 +834,19 @@ class GitHubBrain:
 
 
 BRAIN = GitHubBrain()
+
+# ---------------------------------------------------------------------------
+# Durable state (Neon Postgres through DATABASE_URL)
+# Render's free plan has no disk, so agents, chat history and app settings are
+# written to an external Postgres when DATABASE_URL is set. Every call is
+# best-effort: without it (or when the database is unreachable) the code keeps
+# using the GitHub brain / local SQLite exactly as before.
+# ---------------------------------------------------------------------------
+try:
+    from lumis_core import db as LUMIS_DB
+except Exception as _db_error:  # pragma: no cover - optional dependency
+    LUMIS_DB = None
+    log.warning("Durable Postgres layer unavailable: %s", _db_error)
 
 # ---------------------------------------------------------------------------
 # Seed Data (Hermes + Obsidian + Playbooks + Profiles + Skills)
@@ -2056,9 +2158,25 @@ def audit_log(chat_id: str, event: str, detail: str) -> None:
     threading.Thread(target=BRAIN.append_line, args=("brain/audit.jsonl", json.dumps(entry, ensure_ascii=False), 250), daemon=True).start()
 
 
+def agent_id_for_chat(chat_id: str) -> str:
+    """Reverse of agent_chat_key(): which agent a chat key belongs to."""
+    base = next(iter(ALLOWED_USERS), "") or "app_user"
+    chat_id = str(chat_id or "")
+    if chat_id.startswith(base + ":"):
+        candidate = re.sub(r"[^a-z0-9_-]", "", chat_id[len(base) + 1 :].lower())[:32]
+        return candidate or DEFAULT_AGENT_ID
+    return DEFAULT_AGENT_ID
+
+
 def log_session_event(chat_id: str, role: str, text: str) -> None:
-    entry = {"ts": now_ist_str(), "chat_id": str(chat_id), "role": role, "text": text[:300]}
+    entry = {"ts": now_ist_str(), "chat_id": chat_id, "role": role, "text": text[:300]}
     threading.Thread(target=BRAIN.append_line, args=("brain/sessions.jsonl", json.dumps(entry, ensure_ascii=False), 200), daemon=True).start()
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        threading.Thread(
+            target=LUMIS_DB.add_message,
+            args=(agent_id_for_chat(chat_id), role, text, {"chat_id": chat_id}),
+            daemon=True,
+        ).start()
 
 
 RISKY_SHELL_PATTERNS = [r"\brm\s+-rf\b", r"\bmkfs\b", r"\bdd\s+if=", r"git\s+push\s+.*--force", r"\bcurl\b.*-X\s*(POST|PUT|DELETE)"]
@@ -4575,7 +4693,19 @@ def login_token_valid(token: str) -> bool:
 
 
 def _session_rows() -> List[Dict[str, Any]]:
-    """Real chat log from brain/sessions.jsonl, newest day first."""
+    """Real chat log: Postgres messages when available, else brain/sessions.jsonl."""
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        db_rows = LUMIS_DB.recent_messages(600)
+        if db_rows is not None:
+            rows: List[Dict[str, Any]] = []
+            for item in db_rows:
+                text = str(item.get("content") or "").strip()
+                role = str(item.get("role") or "")
+                if not text or role not in ("user", "assistant"):
+                    continue
+                ts = str(item.get("ts") or "")
+                rows.append({"id": ts[:10] or "unknown", "ts": ts, "role": role, "text": text})
+            return rows
     raw = BRAIN.read("brain/sessions.jsonl", "")
     rows: List[Dict[str, Any]] = []
     for line in (raw or "").splitlines():
@@ -4753,7 +4883,8 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.end_headers()
-            self.wfile.write(f"OK - Luffy {VERSION} (uptime {format_uptime()})".encode("utf-8"))
+            db_state = LUMIS_DB.status() if LUMIS_DB is not None else "local"
+            self.wfile.write(f"OK - Luffy {VERSION} (uptime {format_uptime()}) | db: {db_state}".encode("utf-8"))
             return
 
         if parsed.path == "/manifest.webmanifest":
@@ -4902,11 +5033,9 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 return
             payload = {
                 "ok": True,
-                "settings": {
-                    "theme": LUMIS_STORE.get_setting("theme", "obsidian") if LUMIS_STORE else "obsidian",
-                    "workspace": LUMIS_STORE.get_setting("workspace", "personal") if LUMIS_STORE else "personal",
-                },
-                "persistent": bool(LUMIS_STORE),
+                "settings": app_settings_all(),
+                "persistent": bool(LUMIS_STORE) or (LUMIS_DB is not None and LUMIS_DB.enabled()),
+                "storage": LUMIS_DB.status() if LUMIS_DB is not None else "local",
             }
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -5152,15 +5281,20 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 body = json.loads(raw or "{}")
             except Exception:
                 body = {}
-            if not LUMIS_STORE:
+            if not LUMIS_STORE and not (LUMIS_DB is not None and LUMIS_DB.enabled()):
                 payload = {"ok": False, "error": "Persistent state store unavailable"}
                 status = 503
             elif parsed.path == "/api/settings":
-                allowed = {"theme", "workspace"}
-                for key in allowed:
-                    if key in body and isinstance(body[key], str) and len(body[key]) <= 80:
-                        LUMIS_STORE.set_setting(key, body[key])
-                payload, status = {"ok": True, "settings": {"theme": LUMIS_STORE.get_setting("theme", "obsidian"), "workspace": LUMIS_STORE.get_setting("workspace", "personal")}}, 200
+                for key in SETTING_KEYS:
+                    if key in body:
+                        value = body[key]
+                        if isinstance(value, (str, bool, int, float)) and len(str(value)) <= 200:
+                            app_setting_set(key, value)
+                payload, status = {
+                    "ok": True,
+                    "settings": app_settings_all(),
+                    "storage": LUMIS_DB.status() if LUMIS_DB is not None else "local",
+                }, 200
             elif parsed.path == "/api/providers":
                 provider_id = re.sub(r"[^a-z0-9_-]", "", str(body.get("id", "")).lower())[:60]
                 provider = str(body.get("provider", "custom")).strip()[:40]
@@ -5645,6 +5779,11 @@ def llm_self_check() -> None:
 
 
 def main() -> None:
+    if LUMIS_DB is not None:
+        try:
+            LUMIS_DB.init()
+        except Exception as exc:  # never block boot on the database
+            log.warning("Postgres init failed, keeping local storage: %s", exc)
     threading.Thread(target=llm_self_check, daemon=True).start()
     threading.Thread(target=start_http_server, daemon=True).start()
     threading.Thread(target=bootstrap_brain, daemon=True).start()

@@ -3,3 +3,4 @@ edge-tts
 cryptography
 httpx
 playwright
+psycopg[binary]>=3.1,<4
