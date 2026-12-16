@@ -5,10 +5,11 @@
     "mode": "censored",
     "profile": "default",
     "prompt": "Proactive morning check-in for Vikram in crisp Hinglish (max 5 lines): summarize active routines/goals from memory & cro",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Completed",
     "started_at": "2026-12-16 09:30 IST",
-    "started_ts": 1797393629.8566349
+    "started_ts": 1797393629.8566349,
+    "finished_at": "2026-12-16 09:30 IST"
   },
   "2747a": {
     "id": "2747a",
