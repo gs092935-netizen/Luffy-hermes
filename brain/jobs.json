@@ -1,4 +1,15 @@
 {
+  "d25a9": {
+    "id": "d25a9",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Are u even fucking mad kbse ek hi cheez repeat kiye ja raha hai tu ki agent reach install ho gya",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 16:46 IST",
+    "started_ts": 1797419806.4562004
+  },
   "a42fe": {
     "id": "a42fe",
     "chat_id": "7802477160",
@@ -278,16 +289,5 @@
     "activity": "Thinking",
     "started_at": "2026-12-16 09:07 IST",
     "started_ts": 1797392244.5566268
-  },
-  "c9805": {
-    "id": "c9805",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Tu actual links ya sites dena mujhe",
-    "status": "ERROR",
-    "activity": "Thinking",
-    "started_at": "2026-12-16 09:07 IST",
-    "started_ts": 1797392237.2737331
   }
 }
