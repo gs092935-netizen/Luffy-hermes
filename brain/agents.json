@@ -9,16 +9,6 @@
       "mascot_id": "mascot-01",
       "created_at": "2026-12-17 00:58 IST",
       "is_default": true
-    },
-    {
-      "id": "designtest",
-      "name": "DesignTest",
-      "persona": "",
-      "model": "",
-      "color": "#8B5CF6",
-      "mascot_id": "mascot-01",
-      "created_at": "2026-12-17 01:34 IST",
-      "is_default": false
     }
   ],
   "updated_at": "2026-12-17 01:34 IST"
