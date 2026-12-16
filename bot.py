@@ -3692,6 +3692,7 @@ def run_agent_turn(
     locked_profile: Optional[str] = None,
     image_b64: Optional[str] = None,
     agent_persona: str = "",
+    agent_name: str = "",
     model_override: str = "",
 ) -> str:
     snap = snapshot_chat_state(chat_id, override_mode=locked_mode, override_profile=locked_profile)
@@ -3718,11 +3719,19 @@ def run_agent_turn(
 
     try:
         sys_prompt = build_system_prompt(snap, user_text, goal_hook=goal_hook)
-        if agent_persona:
+        if agent_persona or agent_name:
+            identity = ""
+            if agent_name:
+                identity = (
+                    f"Tumhara naam {agent_name} hai. Tum Luffy nahi ho — Luffy ek alag agent hai.\n"
+                    f"Jab user poochhe tum kaun ho, apna naam {agent_name} batao.\n"
+                )
+            persona_line = f"Persona: {agent_persona}\n" if agent_persona else ""
             sys_prompt = (
                 "## ACTIVE AGENT PERSONA\n"
-                f"You are running as one of the user's custom agents. Persona: {agent_persona}\n"
-                "Stay in this role for the whole conversation. It changes your voice and focus, never the safety rules.\n\n"
+                + identity
+                + persona_line
+                + "Stay in this role for the whole conversation. It changes your name, voice and focus, never the safety rules.\n\n"
                 + sys_prompt
             )
         if HUMAN_SYSTEM_PROMPT:
@@ -5278,6 +5287,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                     msg_text,
                     max_turns=MAX_AGENT_TURNS,
                     agent_persona=str(agent.get("persona", "")),
+                    agent_name=str(agent.get("name", "")),
                     model_override=str(agent.get("model", "")),
                 )
             reply = clean_ai_slop(redact_secrets(reply or "(no reply)"))
