@@ -1198,13 +1198,64 @@ def _ddg_via_jina(query: str, limit: int = 8) -> str:
         return ""
 
 
+STEEL_API_BASE = "https://api.steel.dev"
+
+
+def _steel_api_key() -> str:
+    return (_vault_secret("STEEL_API_KEY") or os.getenv("STEEL_API_KEY", "")).strip()
+
+
+def _first_long_string(obj: Any, min_len: int = 200) -> str:
+    """Steel's scrape payload shape can change; take the longest text blob in it."""
+    if isinstance(obj, str):
+        return obj if len(obj) >= min_len else ""
+    best = ""
+    items = obj.values() if isinstance(obj, dict) else (obj if isinstance(obj, list) else [])
+    for value in items:
+        cand = _first_long_string(value, min_len)
+        if len(cand) > len(best):
+            best = cand
+    return best
+
+
+def _steel_scrape(url: str, timeout: int = 45) -> str:
+    """Read a page with Steel's HTTP quick action: one request, no CDP, no Playwright."""
+    key = _steel_api_key()
+    if not key or not url:
+        return ""
+    try:
+        st, data = http_json(
+            f"{STEEL_API_BASE}/v1/scrape",
+            method="POST",
+            headers={"steel-api-key": key, "Content-Type": "application/json"},
+            payload={"url": url, "format": ["markdown"]},
+            timeout=timeout,
+        )
+        if st != 200:
+            log.warning("Steel scrape HTTP %s for %s: %s", st, url[:80], str(data)[:200])
+            return ""
+        text = _first_long_string(data)
+        if not text:
+            log.warning("Steel scrape returned no text for %s: %s", url[:80], str(data)[:200])
+        return text
+    except Exception as exc:
+        log.warning("Steel scrape failed for %s: %s", url[:80], redact_secrets(str(exc))[:160])
+        return ""
+
+
 def _ddg_via_steel(query: str, limit: int = 8) -> str:
     """Search DuckDuckGo inside the Steel cloud browser (clean egress, costs a session)."""
     q = (query or "").strip()
     if not q or not LUMIS_CLOUD_BROWSER:
         return ""
     target = f"https://html.duckduckgo.com/html/?{urllib.parse.urlencode({'q': q, 'kl': 'wt-wt'})}"
-    captured = cloud_browse(target, wait_ms=3000)
+    # The CDP attach to a fresh Steel session sometimes drops on the first try
+    # ("Connection closed while reading from the driver"), so give it one retry.
+    scraped = _steel_scrape(target)
+    if scraped.strip():
+        return "[Steel scrape] DuckDuckGo\n" + rtk_filter(scraped, 3500)
+    # Fall back to the CDP browser only when the HTTP quick action is unavailable.
+    captured = cloud_browse(target, wait_ms=3000) or cloud_browse(target, wait_ms=5000)
     if not captured:
         return ""
     body = rtk_filter(str(captured.get("text", "")), 3500)
@@ -1302,6 +1353,10 @@ def fetch_web_clean(url: str, raw_mode: bool = False) -> str:
         found = _ddg_via_steel(query) or _ddg_via_jina(query)
         if found:
             text = f"Reddit search results ({query}) — Reddit ke apne page login maangte hain:\n{found}"
+            return text if raw_mode else wrap_untrusted(url, text)
+        scraped = _steel_scrape(url)
+        if scraped.strip():
+            text = f"[Steel scrape] {url}\n" + rtk_filter(scraped, 4000)
             return text if raw_mode else wrap_untrusted(url, text)
         captured = cloud_browse(url)
         if captured and str(captured.get("text", "")).strip():
