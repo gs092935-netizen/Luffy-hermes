@@ -14,6 +14,7 @@
   var screen = path === '/app' ? 'chat' : (path.indexOf('/app/') === 0 ? path.slice(5) : 'chat');
   var AGENT = params.get('agent') || localStorage.getItem('lumis-agent') || 'luffy';
   var SETTINGS = {};
+  window.__wireVersion = 4;
 
   /* ---------------------------------------------------------------- utils */
   function link(to, extra) {
@@ -357,23 +358,14 @@
     'Toggle Lumis notifications': 'notifications'
   };
 
-  function bindSwitch(el, key) {
-    var on = SETTINGS[key] !== false && SETTINGS[key] !== undefined ? !!SETTINGS[key] : el.getAttribute('aria-checked') === 'true';
+  function syncSwitch(el, key) {
+    var value = SETTINGS[key];
+    var on = value === undefined ? el.getAttribute('aria-checked') === 'true' : !!value;
     switchVisual(el, on);
-    var lastClick = 0;
-    el.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      // The switch sits inside a <label>, so one tap dispatches twice (the label
-      // re-clicks the button). Ignore the echo or the toggle cancels itself out.
-      var now = Date.now();
-      if (now - lastClick < 400) { return; }
-      lastClick = now;
-      var next = el.getAttribute('aria-checked') !== 'true';
-      switchVisual(el, next);
-      SETTINGS[key] = next;
-      saveSetting(key, next);
-    });
+  }
+
+  function bindSwitch(el, key) {
+    syncSwitch(el, key);
   }
 
   function saveSetting(key, value) {
@@ -390,21 +382,34 @@
   }
 
   function wireSettings() {
-    document.querySelectorAll('button[role="switch"]').forEach(function (el) {
-      var label = el.getAttribute('aria-label') || '';
-      var key = KEY_FOR_LABEL[label];
-      if (key) {
-        bindSwitch(el, key);
-      } else {
-        el.addEventListener('click', function (e) {
-          e.preventDefault();
-          e.stopPropagation();
-          toast('Ye setting backend se connected nahi hai');
-        });
-      }
+    document.querySelectorAll('[role="switch"]').forEach(function (el) {
+      var key = KEY_FOR_LABEL[el.getAttribute('aria-label') || ''];
+      if (key) { syncSwitch(el, key); }
     });
     mountVaultSection();
   }
+
+  // One delegated handler for every switch: the design wraps each switch in a
+  // <label>, and per-element listeners were unreliable there.
+  var lastSwitchAt = 0;
+  document.addEventListener('click', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('[role="switch"]') : null;
+    if (!el) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    var now = Date.now();
+    if (now - lastSwitchAt < 400) { return; }
+    lastSwitchAt = now;
+    var key = KEY_FOR_LABEL[el.getAttribute('aria-label') || ''];
+    if (!key) {
+      toast('Ye setting backend se connected nahi hai');
+      return;
+    }
+    var next = el.getAttribute('aria-checked') !== 'true';
+    switchVisual(el, next);
+    SETTINGS[key] = next;
+    saveSetting(key, next);
+  }, true);
 
   function mountVaultSection() {
     var host = document.querySelector('main') || document.body;
