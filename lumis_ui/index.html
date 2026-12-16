@@ -839,7 +839,7 @@
     }
 
     // 03 / Library (1-Click Downloadable Artifacts)
-    const ARTIFACTS = [
+    let ARTIFACTS = [
       { title: "Lead_Scrape_Results.csv", type: "data", meta: "Spreadsheet • 142 KB • 2h ago", content: "name,company,status\nDemo,Lumis,Verified" },
       { title: "Summary_Report_Dec.pdf", type: "pdf", meta: "Document • 1.8 MB • Yesterday", content: "Lumis Executive Summary Report" },
       { title: "Competitor_Analysis.html", type: "webapp", meta: "Interactive App • 450 KB • Dec 12", content: "<html><body><h1>Competitor Analysis App</h1></body></html>" },
@@ -874,6 +874,17 @@
       a.href = URL.createObjectURL(blob);
       a.download = item.title;
       a.click();
+    }
+
+    async function loadArtifacts() {
+      try {
+        const res = await fetch("/api/library", { headers: apiHeaders() });
+        const data = await res.json();
+        if (data && Array.isArray(data.artifacts) && data.artifacts.length) {
+          ARTIFACTS = data.artifacts.map(a => ({ title: a.title, type: a.type, meta: a.meta, content: a.url ? location.origin + a.url : a.title }));
+          renderLibrary();
+        }
+      } catch (_) {}
     }
 
     // Navigation & Theme
@@ -1014,6 +1025,7 @@
     renderAgents();
     renderConnectors();
     renderLibrary();
+    loadArtifacts();
   </script>
 </body>
 </html>
