@@ -1,18 +1,18 @@
 {
   "7802477160": {
-    "mode": "uncensored2",
+    "mode": "censored",
     "custom_url": "https://breath-biggest-grammar-international.trycloudflare.com/v1/chat/completions",
     "custom_model": "richardyoung/qwen3-14b-abliterated:q4_K_M",
     "custom2_url": "https://jvdgy-34-21-183-193.free.pinggy.net/v1",
     "custom2_model": "igorls/gemma-4-12B-it-qat-q4_0-unquantized-heretic:Q4_0",
-    "updated_ist": "2026-12-16 03:59 IST"
+    "updated_ist": "2026-12-16 09:07 IST"
   },
   "default": {
-    "mode": "uncensored2",
+    "mode": "censored",
     "custom_url": "https://breath-biggest-grammar-international.trycloudflare.com/v1/chat/completions",
     "custom_model": "richardyoung/qwen3-14b-abliterated:q4_K_M",
     "custom2_url": "https://jvdgy-34-21-183-193.free.pinggy.net/v1",
     "custom2_model": "igorls/gemma-4-12B-it-qat-q4_0-unquantized-heretic:Q4_0",
-    "updated_ist": "2026-12-16 03:59 IST"
+    "updated_ist": "2026-12-16 09:07 IST"
   }
 }
