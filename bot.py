@@ -189,6 +189,13 @@ except Exception as _router_error:
 try:
     from lumis_core.cloud_browser import CloudBrowserError, DaytonaCloudBrowser
     LUMIS_CLOUD_BROWSER = DaytonaCloudBrowser(LUMIS_VAULT) if LUMIS_VAULT else None
+    # Steel configured => skip the Daytona engine entirely. Its sandbox ids go
+    # stale and only add 404 noise to the logs; Steel already covers the route.
+    try:
+        if LUMIS_CLOUD_BROWSER is not None and getattr(getattr(LUMIS_CLOUD_BROWSER, "steel", None), "available", False):
+            LUMIS_CLOUD_BROWSER._engines = lambda: [LUMIS_CLOUD_BROWSER.steel]
+    except Exception:
+        pass
 except Exception as _browser_error:
     CloudBrowserError = RuntimeError  # type: ignore[assignment,misc]
     LUMIS_CORE_ERRORS.append(f"cloud_browser: {_browser_error}")
