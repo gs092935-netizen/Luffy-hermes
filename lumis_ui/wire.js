@@ -391,11 +391,48 @@
     });
   }
 
+  // Rows with no backend at all are hidden; rows that will get one get a "Soon" chip.
+  var HIDE_ROWS = ['Lumis Pro Subscription', 'Manage devices', 'Billing', 'Invoices', 'Payment methods', 'Usage'];
+  var SOON_ROWS = ['Appearance', 'Language', 'Data sharing', 'Permissions', 'Time zone'];
+
+  function rowFor(label) {
+    var found = [];
+    document.querySelectorAll('main span, main p, main div, main h2, main h3').forEach(function (el) {
+      if (el.children.length) { return; }
+      if ((el.textContent || '').trim() !== label) { return; }
+      var row = el.closest('a, label, button') || el.parentElement;
+      if (row && found.indexOf(row) === -1) { found.push(row); }
+    });
+    return found;
+  }
+
+  function tidyRows() {
+    HIDE_ROWS.forEach(function (label) {
+      rowFor(label).forEach(function (row) { row.style.display = 'none'; });
+    });
+    SOON_ROWS.forEach(function (label) {
+      rowFor(label).forEach(function (row) {
+        if (row.querySelector('.lumis-soon')) { return; }
+        var badge = document.createElement('span');
+        badge.className = 'lumis-soon';
+        badge.textContent = 'Soon';
+        badge.style.cssText = 'margin-left:8px;flex:0 0 auto;font:600 10px/1 system-ui,sans-serif;letter-spacing:.02em;padding:4px 7px;border-radius:999px;background:rgba(127,127,127,.25);border:1px solid rgba(127,127,127,.3)';
+        row.appendChild(badge);
+        row.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          toast('Ye setting abhi backend se connected nahi hai — jaldi aa rahi hai');
+        }, true);
+      });
+    });
+  }
+
   function wireSettings() {
     document.querySelectorAll('[role="switch"]').forEach(function (el) {
       var key = KEY_FOR_LABEL[el.getAttribute('aria-label') || ''];
       if (key) { syncSwitch(el, key); }
     });
+    tidyRows();
     mountVaultSection();
   }
 
