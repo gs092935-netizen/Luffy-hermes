@@ -3541,9 +3541,9 @@ def render_dashboard_html() -> str:
 def render_app_manifest(key_param: str = "") -> str:
     start_url = "/app" + (f"?key={urllib.parse.quote(key_param)}" if key_param else "")
     return json.dumps({
-        "name": "Luffy Hermes — Personal AI Operator",
-        "short_name": "Luffy Hermes",
-        "description": "Mobile control deck for the Luffy Hermes AI operator.",
+        "name": "Lumis AI — Autonomous Agent Workspace",
+        "short_name": "Lumis AI",
+        "description": "A premium mobile workspace for the Lumis AI autonomous agent.",
         "start_url": start_url,
         "scope": "/",
         "display": "standalone",
@@ -3555,7 +3555,7 @@ def render_app_manifest(key_param: str = "") -> str:
 
 
 def render_app_service_worker() -> str:
-    return '''const CACHE = 'luffy-hermes-v1';
+    return '''const CACHE = 'lumis-ai-v1';
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(c => c.addAll(['/icon.svg']))));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', event => {
@@ -3593,7 +3593,7 @@ def render_mobile_app_html(key_param: str = "") -> str:
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#07111f"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="/manifest.webmanifest{key_q}"><link rel="icon" href="/icon.svg">
-<title>Luffy Hermes</title>
+<title>Lumis AI</title>
 <style>
 :root{{--bg:#07111f;--panel:#0d1b2e;--panel2:#12243b;--line:#1f3550;--text:#ecf4ff;--muted:#8ea4be;--blue:#57a6ff;--green:#3ddc97;--orange:#ffb86b;--red:#ff7180;}}
 *{{box-sizing:border-box;-webkit-tap-highlight-color:transparent}} body{{margin:0;background:radial-gradient(1200px 500px at 50% -20%,#17345b 0%,var(--bg) 58%);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;height:100dvh;overflow:hidden}} button,input{{font:inherit}} button{{cursor:pointer}}
@@ -3603,10 +3603,10 @@ main{{flex:1;min-height:0;display:flex;flex-direction:column}} .pane{{display:no
 #brain{{overflow:auto;padding:18px 14px 26px}} .skill-list{{display:flex;flex-wrap:wrap;gap:7px}} .skill{{font-size:.72rem;color:#c6d8ed;background:var(--panel2);border:1px solid var(--line);padding:7px 9px;border-radius:9px}} .refresh{{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:7px 10px;border-radius:9px;font-size:.72rem}}
 nav{{display:flex;background:rgba(13,27,46,.96);border-top:1px solid var(--line);padding:7px 8px calc(7px + env(safe-area-inset-bottom));flex-shrink:0}} nav button{{flex:1;border:0;background:none;color:var(--muted);padding:7px 4px;font-size:.7rem;font-weight:700}} nav button.active{{color:var(--blue)}} nav .ico{{display:block;font-size:1.15rem;margin-bottom:2px}}
 </style></head><body><div class="app">
-<header><div class="brand"><div class="logo">H</div><div><div class="title">Luffy Hermes</div><div class="sub">Personal AI operator · {html.escape(VERSION.split('(')[0].strip())}</div></div></div><div class="status"><i class="pulse"></i>LIVE</div></header>
-<main><section id="chat" class="pane active"><div id="chat-log"><div class="msg bot">Hey Vikram — Hermes live hai. Research, Gmail, Sheets, coding, automations ya koi bhi task bhej.</div></div><div class="quick"><button class="chip" onclick="quick('/status')">Status</button><button class="chip" onclick="quick('Meri jobs dikha')">Jobs</button><button class="chip" onclick="quick('Meri automations dikha')">Automations</button><button class="chip" onclick="quick('/connect gmail')">Connect Gmail</button></div><form class="composer" onsubmit="event.preventDefault();sendMsg()"><input id="inp" placeholder="Hermes ko bolo..." autocomplete="off"><button id="send">Send</button></form></section>
-<section id="ops" class="pane"><div class="section-title"><h2>Mission control</h2><button class="refresh" onclick="loadSnapshot()">Refresh</button></div><div class="cards"><div class="card"><div class="label">RUNNING JOBS</div><div id="running" class="metric blue">—</div></div><div class="card"><div class="label">UPTIME</div><div id="uptime" class="metric">—</div></div><div class="card"><div class="label">INTEGRATIONS</div><div id="integrations" class="metric green">—</div></div><div class="card"><div class="label">VAULT NOTES</div><div id="vault" class="metric orange">—</div></div></div><div class="section-title"><h2>Recent jobs</h2><span id="updated">Loading…</span></div><div id="jobs"></div></section>
-<section id="brain" class="pane"><div class="section-title"><h2>Brain & skills</h2><button class="refresh" onclick="loadSnapshot()">Refresh</button></div><div class="card" style="margin-bottom:16px"><div class="label">GITHUB-BACKED SECOND BRAIN</div><div style="margin-top:7px;color:#c8d8ea;font-size:.83rem;line-height:1.45">Memory, vault, skills aur job state Hermes ke persistent brain se synced hain.</div></div><div class="section-title"><h2>Installed skills</h2><span id="skill-count"></span></div><div id="skills" class="skill-list"></div></section></main>
+<header><div class="brand"><div class="logo">L</div><div><div class="title">Lumis AI</div><div class="sub">Autonomous agent workspace · {html.escape(VERSION.split('(')[0].strip())}</div></div></div><div class="status"><i class="pulse"></i>READY</div></header>
+<main><section id="chat" class="pane active"><div id="chat-log"><div class="msg bot">Hey Vikram — Lumis online hai. Complex task bhej; main plan, execute aur verify karunga.</div></div><div class="quick"><button class="chip" onclick="quick('/status')">Status</button><button class="chip" onclick="quick('Meri jobs dikha')">Jobs</button><button class="chip" onclick="quick('Meri automations dikha')">Automations</button><button class="chip" onclick="quick('/connect gmail')">Connect Gmail</button></div><form class="composer" onsubmit="event.preventDefault();sendMsg()"><input id="inp" placeholder="Lumis ko task do..." autocomplete="off"><button id="send">Send</button></form></section>
+<section id="ops" class="pane"><div class="section-title"><h2>Agent control</h2><button class="refresh" onclick="loadSnapshot()">Refresh</button></div><div class="cards"><div class="card"><div class="label">RUNNING JOBS</div><div id="running" class="metric blue">—</div></div><div class="card"><div class="label">UPTIME</div><div id="uptime" class="metric">—</div></div><div class="card"><div class="label">INTEGRATIONS</div><div id="integrations" class="metric green">—</div></div><div class="card"><div class="label">VAULT NOTES</div><div id="vault" class="metric orange">—</div></div></div><div class="section-title"><h2>Recent jobs</h2><span id="updated">Loading…</span></div><div id="jobs"></div></section>
+<section id="brain" class="pane"><div class="section-title"><h2>Lumis brain & skills</h2><button class="refresh" onclick="loadSnapshot()">Refresh</button></div><div class="card" style="margin-bottom:16px"><div class="label">PERSISTENT AGENT MEMORY</div><div style="margin-top:7px;color:#c8d8ea;font-size:.83rem;line-height:1.45">Memory, vault, skills aur task state Lumis ke persistent brain se synced hain.</div></div><div class="section-title"><h2>Installed skills</h2><span id="skill-count"></span></div><div id="skills" class="skill-list"></div></section></main>
 <nav><button id="n-chat" class="active" onclick="tab('chat')"><span class="ico">⌂</span>Chat</button><button id="n-ops" onclick="tab('ops');loadSnapshot()"><span class="ico">◈</span>Ops</button><button id="n-brain" onclick="tab('brain');loadSnapshot()"><span class="ico">✦</span>Brain</button></nav></div>
 <script>
 const KEY={json.dumps(key_param or DASHBOARD_KEY)}; const q=KEY?'?key='+encodeURIComponent(KEY):''; const logEl=document.getElementById('chat-log'), inp=document.getElementById('inp'), send=document.getElementById('send');
