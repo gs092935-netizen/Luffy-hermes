@@ -1130,14 +1130,14 @@ def web_search(query: str, max_results: int = 8) -> str:
         log.warning("DDG web_search error: %s", e)
 
     if not results:
-        try:
-            st, raw, _ = http_request(f"https://s.jina.ai/{urllib.parse.quote(q)}", timeout=25)
-            if st == 200 and raw:
-                txt = rtk_filter(raw.decode("utf-8", errors="replace"), 3800)
-                if txt.strip():
-                    return wrap_untrusted(f"web_search:{q}", txt)
-        except Exception as e:
-            log.warning("Jina web_search fallback error: %s", e)
+        steel_hits = _ddg_via_steel(q, limit=limit)
+        if steel_hits:
+            return wrap_untrusted(f"web_search:{q}", steel_hits)
+
+    if not results:
+        jina_hits = _ddg_via_jina(q, limit=limit)
+        if jina_hits:
+            return wrap_untrusted(f"web_search:{q}", jina_hits)
 
     if not results:
         try:
@@ -1157,6 +1157,71 @@ def web_search(query: str, max_results: int = 8) -> str:
     if not results:
         return f"No web results found for: {q}"
     return wrap_untrusted(f"web_search:{q}", f"Search Query: {q}\n\n" + "\n\n".join(results))
+
+
+def _ddg_links_from_markdown(md: str, limit: int = 8) -> List[str]:
+    """Pull result titles/URLs out of a DuckDuckGo result page rendered by r.jina.ai."""
+    out: List[str] = []
+    for m in re.finditer(r"##\s*\[(.+?)\]\((https?://[^)]+)\)", md or ""):
+        title = re.sub(r"[*_`]", "", m.group(1)).strip()
+        link = html.unescape(m.group(2))
+        if "uddg=" in link:
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
+            if qs.get("uddg"):
+                link = qs["uddg"][0]
+        if "duckduckgo.com" in link or not title:
+            continue
+        out.append(f"{len(out) + 1}. {title}\n   URL: {link}")
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _ddg_via_jina(query: str, limit: int = 8) -> str:
+    """Search DuckDuckGo through the r.jina.ai reader (works from datacenter egress)."""
+    q = (query or "").strip()
+    if not q:
+        return ""
+    target = f"https://html.duckduckgo.com/html/?{urllib.parse.urlencode({'q': q, 'kl': 'wt-wt'})}"
+    try:
+        st, raw, _ = http_request(f"https://r.jina.ai/{target}", timeout=35)
+        if st != 200 or not raw:
+            log.warning("Jina DDG reader HTTP %s", st)
+            return ""
+        md = raw.decode("utf-8", errors="replace")
+        links = _ddg_links_from_markdown(md, limit=limit)
+        if not links:
+            return ""
+        return "\n".join(links)
+    except Exception as exc:
+        log.warning("Jina DDG reader failed: %s", redact_secrets(str(exc))[:160])
+        return ""
+
+
+def _ddg_via_steel(query: str, limit: int = 8) -> str:
+    """Search DuckDuckGo inside the Steel cloud browser (clean egress, costs a session)."""
+    q = (query or "").strip()
+    if not q or not LUMIS_CLOUD_BROWSER:
+        return ""
+    target = f"https://html.duckduckgo.com/html/?{urllib.parse.urlencode({'q': q, 'kl': 'wt-wt'})}"
+    captured = cloud_browse(target, wait_ms=3000)
+    if not captured:
+        return ""
+    body = rtk_filter(str(captured.get("text", "")), 3500)
+    if not body.strip():
+        return ""
+    return f"[Steel cloud browser] {captured.get('title') or 'DuckDuckGo'}\n{body}"
+
+
+def _reddit_search_query(url: str) -> str:
+    """Turn a Reddit URL into a search query that still reaches fresh Reddit content."""
+    try:
+        parts = [x for x in (urllib.parse.urlparse(url).path or "").split("/") if x]
+    except Exception:
+        return "site:reddit.com"
+    if len(parts) >= 2 and parts[0].lower() == "r":
+        return f"site:reddit.com/r/{parts[1]}"
+    return "site:reddit.com"
 
 
 def _is_reddit_url(url: str) -> bool:
@@ -1228,17 +1293,23 @@ def fetch_web_clean(url: str, raw_mode: bool = False) -> str:
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
     if _is_reddit_url(url):
-        # Reddit blocks datacenter IPs on normal pages; its Atom feeds still answer.
+        # Reddit now requires a login even for its Atom feeds, so try RSS once and
+        # then go through a search engine (Steel first, r.jina.ai reader next).
         rss = _reddit_rss_text(url)
         if rss:
             return rss if raw_mode else wrap_untrusted(url, rss)
+        query = _reddit_search_query(url)
+        found = _ddg_via_steel(query) or _ddg_via_jina(query)
+        if found:
+            text = f"Reddit search results ({query}) — Reddit ke apne page login maangte hain:\n{found}"
+            return text if raw_mode else wrap_untrusted(url, text)
         captured = cloud_browse(url)
         if captured and str(captured.get("text", "")).strip():
             body = rtk_filter(str(captured.get("text", "")), 4000)
             header = f"[Cloud browser] {captured.get('title') or url}"
             text = f"{header}\n{body}"
             return text if raw_mode else wrap_untrusted(url, text)
-        log.warning("Reddit RSS and cloud browser both failed for %s, trying text proxies", url)
+        log.warning("Reddit: RSS, search and cloud browser all failed for %s", url)
     text = ""
     try:
         st, raw, _ = http_request(f"https://r.jina.ai/{url}", timeout=25)
@@ -4904,8 +4975,18 @@ def llm_self_check() -> None:
     except Exception as exc:
         log.warning("Web self-check DDG error: %s", redact_secrets(str(exc))[:160])
     try:
+        jina_hits = _ddg_via_jina("india news", limit=3)
+        log.info("Web self-check: r.jina.ai DDG route %s", "OK" if jina_hits else "no results")
+    except Exception as exc:
+        log.warning("Web self-check jina error: %s", redact_secrets(str(exc))[:160])
+    try:
+        steel_hits = _ddg_via_steel("india news", limit=3)
+        log.info("Web self-check: Steel DDG route %s", "OK" if steel_hits else ("not configured" if not LUMIS_CLOUD_BROWSER else "no results"))
+    except Exception as exc:
+        log.warning("Web self-check steel error: %s", redact_secrets(str(exc))[:160])
+    try:
         feed = _reddit_rss_text("https://www.reddit.com/r/india/", limit=1)
-        log.info("Web self-check: Reddit RSS %s", "OK" if feed else "unavailable from this egress")
+        log.info("Web self-check: Reddit RSS %s", "OK" if feed else "unavailable from this egress (expected, login-gated)")
     except Exception as exc:
         log.warning("Web self-check Reddit error: %s", redact_secrets(str(exc))[:160])
 
