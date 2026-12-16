@@ -66,7 +66,7 @@ except Exception:
 # ---------------------------------------------------------------------------
 # Configuration & Environment
 # ---------------------------------------------------------------------------
-VERSION = "Beast v7.2 (Persistent Endpoints + Deterministic Automations)"
+VERSION = "Beast v7.3 (Lumis Core: Encrypted Vault + Unified Router + Daytona Browser)"
 START_TIME = time.time()
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -150,6 +150,40 @@ except Exception as _store_error:
     log_store_error = str(_store_error)
 else:
     log_store_error = ""
+
+# ---------------------------------------------------------------------------
+# Lumis core adapters: encrypted vault, unified model router, Daytona browser.
+# Every import is defensive: a missing optional dependency degrades one feature
+# and must never stop the bot from booting.
+# ---------------------------------------------------------------------------
+LUMIS_VAULT: Any = None
+LUMIS_ROUTER: Any = None
+LUMIS_CLOUD_BROWSER: Any = None
+LUMIS_CORE_ERRORS: List[str] = []
+
+try:
+    from lumis_core.vault import LumisVault
+    LUMIS_VAULT = LumisVault()
+except Exception as _vault_error:
+    LUMIS_CORE_ERRORS.append(f"vault: {_vault_error}")
+
+try:
+    from lumis_core.providers import UnifiedModelRouter
+    LUMIS_ROUTER = UnifiedModelRouter(LUMIS_VAULT) if LUMIS_VAULT else None
+except Exception as _router_error:
+    LUMIS_CORE_ERRORS.append(f"providers: {_router_error}")
+
+try:
+    from lumis_core.cloud_browser import CloudBrowserError, DaytonaCloudBrowser
+    LUMIS_CLOUD_BROWSER = DaytonaCloudBrowser(LUMIS_VAULT) if LUMIS_VAULT else None
+except Exception as _browser_error:
+    CloudBrowserError = RuntimeError  # type: ignore[assignment,misc]
+    LUMIS_CORE_ERRORS.append(f"cloud_browser: {_browser_error}")
+
+# In-chat screenshots from the cloud browser: short id -> data URL, newest kept.
+CLOUD_SHOTS: Dict[str, str] = {}
+CLOUD_SHOTS_ORDER: List[str] = []
+RECENT_SHOTS: List[str] = []
 
 # Guardrails & Caps
 MAX_AGENT_TURNS = 8
@@ -1115,6 +1149,49 @@ def fetch_web_clean(url: str, raw_mode: bool = False) -> str:
     return text if raw_mode else wrap_untrusted(url, text)
 
 
+def _remember_cloud_shot(data_url: str) -> str:
+    """Keep a cloud-browser screenshot addressable by short id for the chat UI."""
+    if not data_url or "," not in data_url:
+        return ""
+    shot_id = uuid.uuid4().hex[:10]
+    with STATE_LOCK:
+        CLOUD_SHOTS[shot_id] = data_url
+        CLOUD_SHOTS_ORDER.append(shot_id)
+        RECENT_SHOTS.append(shot_id)
+        while len(CLOUD_SHOTS_ORDER) > 20:
+            CLOUD_SHOTS.pop(CLOUD_SHOTS_ORDER.pop(0), None)
+        del RECENT_SHOTS[:-10]
+    return shot_id
+
+
+def cloud_browse(url: str, wait_ms: int = 2500) -> Optional[Dict[str, Any]]:
+    """Read a page inside the Daytona Xvfb browser; None when it is unavailable."""
+    if not LUMIS_CLOUD_BROWSER:
+        return None
+    try:
+        return _run_coroutine(LUMIS_CLOUD_BROWSER.browse_and_capture(url, wait_ms=wait_ms))
+    except Exception as exc:
+        log.warning("Daytona cloud browser failed for %s: %s", url, redact_secrets(str(exc)))
+        return None
+
+
+def fetch_web_via_cloud(url: str) -> str:
+    """Force page reads through the Daytona Xvfb browser, local fetch as last resort."""
+    target = (url or "").strip()
+    if not target:
+        return "Empty URL."
+    if not target.startswith(("http://", "https://")):
+        target = "https://" + target
+    captured = cloud_browse(target)
+    if captured and str(captured.get("text", "")).strip():
+        shot_id = _remember_cloud_shot(str(captured.get("screenshot_data_url", "")))
+        body = rtk_filter(str(captured.get("text", "")), 4000)
+        header = f"[Daytona cloud browser | Xvfb] {captured.get('title') or target}"
+        shot_line = f"\n\n[Screenshot captured: shot {shot_id}]" if shot_id else ""
+        return wrap_untrusted(target, f"{header}\n{body}") + shot_line
+    return fetch_web_clean(target)
+
+
 def fetch_reddit(query_or_url: str, limit: int = 6) -> str:
     q = query_or_url.strip()
     try:
@@ -1508,18 +1585,108 @@ def dark_room_verify(user_prompt: str, tool_name: str, args: Dict[str, Any]) -> 
 # ---------------------------------------------------------------------------
 # LLM Client (NVIDIA VL + Groq + Uncensored1 + Uncensored2)
 # ---------------------------------------------------------------------------
+def _vault_secret(key_name: str) -> str:
+    """Read a credential saved through the encrypted Lumis vault (never logged)."""
+    if not LUMIS_VAULT:
+        return ""
+    try:
+        return str(LUMIS_VAULT.get_secret(key_name) or "").strip()
+    except Exception as exc:
+        log.warning("Vault read failed for %s: %s", key_name, redact_secrets(str(exc)))
+        return ""
+
+
+def _run_coroutine(coro: Any) -> Any:
+    """Run an async helper from a sync worker thread that has no running loop."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    box: Dict[str, Any] = {}
+
+    def _runner() -> None:
+        try:
+            box["value"] = asyncio.run(coro)
+        except Exception as exc:  # pragma: no cover - defensive
+            box["error"] = exc
+
+    worker = threading.Thread(target=_runner, daemon=True)
+    worker.start()
+    worker.join()
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
+
+
+def lumis_router_profiles() -> List[Dict[str, Any]]:
+    """Saved provider profiles in priority order for the unified router."""
+    if not LUMIS_STORE:
+        return []
+    try:
+        rows = LUMIS_STORE.list_providers()
+    except Exception:
+        return []
+    profiles: List[Dict[str, Any]] = []
+    for row in rows:
+        provider = str(row.get("provider", "custom")).lower()
+        profiles.append(
+            {
+                "provider": provider,
+                "model": str(row.get("model", "")),
+                "base_url": str(row.get("base_url", "") or ""),
+                "priority": int(row.get("priority", 100) or 100),
+                "enabled": True,
+                "secret_key_name": f"{provider.upper()}_API_KEY",
+            }
+        )
+    return profiles
+
+
+def lumis_router_chat(
+    messages: List[Dict[str, Any]],
+    temperature: float = 0.6,
+    timeout: float = 60.0,
+) -> Optional[Dict[str, Any]]:
+    """One completion through UnifiedModelRouter with priority auto-fallback."""
+    if not LUMIS_ROUTER:
+        return None
+    profiles = lumis_router_profiles()
+    if not profiles:
+        return None
+    try:
+        result = _run_coroutine(
+            LUMIS_ROUTER.chat_with_fallback(messages, profiles, temperature=temperature, timeout=timeout)
+        )
+    except Exception as exc:
+        log.warning("Lumis router failed: %s", redact_secrets(str(exc)))
+        return None
+    if isinstance(result, dict) and result.get("ok") and result.get("content"):
+        return result
+    if isinstance(result, dict) and result.get("errors"):
+        log.info("Lumis router fell through every profile: %s", result.get("errors"))
+    return None
+
+
 def provider_credentials(provider: str) -> Tuple[str, str]:
-    """Resolve only server-side credentials for a provider profile."""
+    """Resolve only server-side credentials for a provider profile.
+
+    Environment variables stay the base; a key saved in the encrypted vault wins,
+    so a rotated key goes live without a Render redeploy.
+    """
     p = provider.strip().lower()
     if p == "nvidia":
-        return NVIDIA_BASE_URL, NVIDIA_API_KEY
-    if p == "groq":
-        return GROQ_BASE_URL, GROQ_API_KEY
-    if p == "openai":
-        return os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"), os.getenv("OPENAI_API_KEY", "").strip()
-    if p in {"custom", "ollama"}:
-        return "", ""
-    return os.getenv(f"{p.upper()}_BASE_URL", "").rstrip("/"), os.getenv(f"{p.upper()}_API_KEY", "").strip()
+        base_url, api_key = NVIDIA_BASE_URL, NVIDIA_API_KEY
+    elif p == "groq":
+        base_url, api_key = GROQ_BASE_URL, GROQ_API_KEY
+    elif p == "openai":
+        base_url = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+        api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    elif p in {"custom", "ollama"}:
+        base_url, api_key = "", ""
+    else:
+        base_url = os.getenv(f"{p.upper()}_BASE_URL", "").rstrip("/")
+        api_key = os.getenv(f"{p.upper()}_API_KEY", "").strip()
+    return base_url, (_vault_secret(f"{p.upper()}_API_KEY") or api_key)
 
 
 def test_provider_profile(profile: Dict[str, Any]) -> Dict[str, Any]:
@@ -1617,10 +1784,22 @@ def call_llm(
         return _post_custom(url, model)
 
     errors = []
+    router_attempted = False
+    if mode == "censored" and not tools:
+        router_attempted = True
+        routed = lumis_router_chat(messages)
+        if routed:
+            return {
+                "content": str(routed.get("content", "")),
+                "tool_calls": [],
+                "provider": f"{routed.get('provider')}:{routed.get('model')}",
+                "used_native_tools": False,
+                "router_fallback_used": bool(routed.get("fallback_used")),
+            }
     # Saved provider profiles run first by explicit priority, but only when a
     # compatible server-side credential is available. Existing env-based routes
     # remain the fallback, so adding a profile cannot break current deployments.
-    if LUMIS_STORE:
+    if LUMIS_STORE and not router_attempted:
         for profile in LUMIS_STORE.list_providers():
             provider = str(profile.get("provider", "custom")).lower()
             base_url = str(profile.get("base_url", "")).strip() or provider_credentials(provider)[0]
@@ -2496,7 +2675,7 @@ def execute_tool(
         if tool_name == "web_search":
             return web_search(str(args.get("query", "")), int(args.get("max_results", 8) or 8))
         if tool_name == "fetch_web":
-            return fetch_web_clean(str(args.get("url", "")))
+            return fetch_web_via_cloud(str(args.get("url", "")))
         if tool_name == "fetch_reddit":
             return fetch_reddit(str(args.get("query_or_url", "")))
         if tool_name == "fetch_youtube_transcript":
@@ -3656,6 +3835,12 @@ def app_snapshot() -> Dict[str, Any]:
                   "daily": len(BRAIN.list_dir("brain/vault/daily")), "projects": len(BRAIN.list_dir("brain/vault/projects"))},
         "skills": BRAIN.list_dir("brain/skills")[:40],
         "state_store": {"enabled": bool(LUMIS_STORE), "workspaces": len(workspaces), "providers": len(providers)},
+        "lumis_core": {
+            "vault": bool(LUMIS_VAULT),
+            "router": bool(LUMIS_ROUTER),
+            "cloud_browser": bool(LUMIS_CLOUD_BROWSER),
+            "errors": LUMIS_CORE_ERRORS,
+        },
     }
 
 
@@ -3675,8 +3860,8 @@ main{{flex:1;min-height:0;display:flex;flex-direction:column}} .pane{{display:no
 #ops{{overflow:auto;padding:18px 14px 26px}} .section-title{{display:flex;justify-content:space-between;align-items:end;margin:3px 2px 10px}} .section-title h2{{font-size:.92rem;margin:0}} .section-title span{{font-size:.72rem;color:var(--muted)}} .cards{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:20px}} .card{{background:linear-gradient(145deg,var(--panel),#0b1728);border:1px solid var(--line);border-radius:15px;padding:13px}} .metric{{font-size:1.35rem;font-weight:800;margin-top:5px}} .label{{font-size:.71rem;color:var(--muted)}} .green{{color:var(--green)}} .blue{{color:var(--blue)}} .orange{{color:var(--orange)}} .job{{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:12px;margin:8px 0}} .job-head{{display:flex;justify-content:space-between;gap:8px;font-size:.78rem;font-weight:750}} .job-desc{{color:var(--muted);font-size:.75rem;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}} .badge{{font-size:.65rem;border-radius:999px;padding:4px 7px;background:#1d334d;color:var(--muted)}} .badge.RUNNING{{background:#124d3a;color:var(--green)}} .badge.ERROR{{background:#4b1d2a;color:var(--red)}} .provider-form{{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:13px;margin-bottom:16px}} .provider-form label{{display:block;color:var(--muted);font-size:.68rem;margin:9px 0 5px}} .provider-form input,.provider-form select{{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:9px;padding:9px;outline:0;font-size:.78rem}} .provider-row{{display:grid;grid-template-columns:1fr 1fr;gap:8px}} .cap-grid{{display:flex;flex-wrap:wrap;gap:7px}} .cap{{border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:999px;padding:6px 9px;font-size:.68rem}} .cap:has(input:checked){{border-color:var(--blue);color:var(--text);background:#57a6ff18}} .cap input{{accent-color:var(--blue);vertical-align:middle}} .provider-card{{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:12px;margin:8px 0}} .provider-card h3{{font-size:.8rem;margin:0 0 4px}} .provider-card p{{font-size:.7rem;color:var(--muted);margin:0}} .provider-priority{{color:var(--blue);font-size:.68rem}}
 #brain{{overflow:auto;padding:18px 14px 26px}} .skill-list{{display:flex;flex-wrap:wrap;gap:7px}} .skill{{font-size:.72rem;color:#c6d8ed;background:var(--panel2);border:1px solid var(--line);padding:7px 9px;border-radius:9px}} .refresh{{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:7px 10px;border-radius:9px;font-size:.72rem}}
 #agents{{overflow:auto;padding:18px 14px 26px}} .agent-intro{{color:var(--muted);font-size:.78rem;line-height:1.45;margin:-2px 2px 15px}} .agent-list{{display:flex;flex-direction:column;gap:10px}} .agent-card{{display:flex;align-items:center;gap:11px;background:linear-gradient(145deg,var(--panel),#0b1728);border:1px solid var(--line);border-radius:16px;padding:12px;transition:.18s}} .agent-card.pinned{{border-color:var(--blue);box-shadow:0 0 0 1px #57a6ff30,0 8px 24px #0003}} .mascot{{width:52px;height:52px;flex:0 0 52px;border-radius:18px;background:var(--agent-color,#57a6ff);position:relative;box-shadow:inset 0 -6px 0 #00000015,0 7px 18px #0003}} .mascot:before,.mascot:after{{content:"";position:absolute;top:20px;width:7px;height:9px;border-radius:50%;background:#07111f}} .mascot:before{{left:15px}} .mascot:after{{right:15px}} .mascot-mouth{{position:absolute;left:20px;top:31px;width:12px;height:6px;border-bottom:3px solid #07111f;border-radius:50%}} .agent-main{{min-width:0;flex:1}} .agent-top{{display:flex;align-items:center;gap:7px}} .agent-name{{background:transparent;border:0;border-bottom:1px dashed transparent;color:var(--text);font-size:.88rem;font-weight:800;min-width:0;max-width:150px;padding:2px 0;outline:0}} .agent-name:focus{{border-color:var(--blue)}} .agent-meta{{color:var(--muted);font-size:.7rem;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}} .agent-actions{{display:flex;flex-direction:column;align-items:flex-end;gap:7px}} .pin-btn{{border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:9px;padding:6px 8px;font-size:.7rem}} .pin-btn.active{{color:var(--orange);border-color:#ffb86b66;background:#ffb86b15}} .colors{{display:flex;gap:5px}} .color-dot{{width:13px;height:13px;border-radius:50%;border:2px solid transparent;padding:0}} .color-dot.selected{{border-color:#fff;box-shadow:0 0 0 2px #ffffff55}} nav{{display:flex;background:rgba(13,27,46,.96);border-top:1px solid var(--line);padding:7px 8px calc(7px + env(safe-area-inset-bottom));flex-shrink:0}} nav button{{flex:1;border:0;background:none;color:var(--muted);padding:7px 4px;font-size:.7rem;font-weight:700}} nav button.active{{color:var(--blue)}} nav .ico{{display:block;font-size:1.15rem;margin-bottom:2px}} .header-actions{{display:flex;align-items:center;gap:6px}} .theme-btn,.workspace-btn{{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;padding:7px 9px;font-size:.7rem}} .workspace-btn{{max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}} .sheet-backdrop{{display:none;position:fixed;inset:0;background:#0008;z-index:5}} .sheet-backdrop.open{{display:block}} .workspace-sheet{{position:fixed;z-index:6;left:50%;bottom:-260px;transform:translateX(-50%);width:min(100%,760px);background:var(--panel);border:1px solid var(--line);border-radius:22px 22px 0 0;padding:18px 16px 28px;transition:bottom .22s ease;box-shadow:0 -12px 40px #0005}} .workspace-sheet.open{{bottom:0}} .workspace-sheet h3{{margin:0 0 12px;font-size:.9rem}} .workspace-option{{display:flex;align-items:center;justify-content:space-between;width:100%;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:12px;padding:11px;margin:7px 0;text-align:left}} .workspace-option small{{display:block;color:var(--muted);font-size:.68rem;margin-top:3px}}
-</style></head><body><div class="app">
-<header><div class="brand"><div class="logo">L</div><div><div class="title">Lumis AI</div><div class="sub">Autonomous agent workspace · {html.escape(VERSION.split('(')[0].strip())}</div></div></div><div class="header-actions"><button class="workspace-btn" id="workspace-btn" onclick="toggleWorkspace()">Personal⌄</button><button class="theme-btn" id="theme-btn" onclick="toggleTheme()" aria-label="Toggle theme">☼</button><div class="status"><i class="pulse"></i>READY</div></div></header><div id="sheet-backdrop" class="sheet-backdrop" onclick="toggleWorkspace(false)"></div><div id="workspace-sheet" class="workspace-sheet"><h3>Switch workspace</h3><button class="workspace-option" onclick="chooseWorkspace('Personal','Everything in one place')"><span>Personal<small>Everything in one place</small></span><b>⌂</b></button><button class="workspace-option" onclick="chooseWorkspace('Research','Research and web intelligence')"><span>Research<small>Research and web intelligence</small></span><b>◈</b></button><button class="workspace-option" onclick="chooseWorkspace('Lead Gen','Outreach and pipeline work')"><span>Lead Gen<small>Outreach and pipeline work</small></span><b>↗</b></button></div>
+img.shot{{max-width:100%;border-radius:14px;border:1px solid var(--line);align-self:flex-start;box-shadow:0 6px 18px #0003}}</style><link rel="stylesheet" href="/static/mascot_animations.css"></head><body><div class="app">
+<header><div class="brand"><div class="logo">L</div><div><div class="title">Lumis AI</div><div class="sub">Autonomous agent workspace · {html.escape(VERSION.split('(')[0].strip())}</div></div></div><div class="header-actions"><button class="theme-btn" onclick="toggleVault()" aria-label="Lumis vault">⚿</button><button class="workspace-btn" id="workspace-btn" onclick="toggleWorkspace()">Personal⌄</button><button class="theme-btn" id="theme-btn" onclick="toggleTheme()" aria-label="Toggle theme">☼</button><div class="status"><i class="pulse"></i>READY</div></div></header><div id="sheet-backdrop" class="sheet-backdrop" onclick="toggleWorkspace(false)"></div><div id="workspace-sheet" class="workspace-sheet"><h3>Switch workspace</h3><button class="workspace-option" onclick="chooseWorkspace('Personal','Everything in one place')"><span>Personal<small>Everything in one place</small></span><b>⌂</b></button><button class="workspace-option" onclick="chooseWorkspace('Research','Research and web intelligence')"><span>Research<small>Research and web intelligence</small></span><b>◈</b></button><button class="workspace-option" onclick="chooseWorkspace('Lead Gen','Outreach and pipeline work')"><span>Lead Gen<small>Outreach and pipeline work</small></span><b>↗</b></button></div><div id="vault-backdrop" class="sheet-backdrop" onclick="toggleVault(false)"></div><div id="vault-sheet" class="workspace-sheet"><h3>Lumis encrypted vault</h3><div class="provider-row"><button class="refresh" onclick="vaultTab('model')">Model keys</button><button class="refresh" onclick="vaultTab('daytona')">Daytona</button></div><div id="vault-list" style="margin-top:10px"></div><div class="provider-form" style="margin-top:12px"><label for="vault-key">Key name</label><input id="vault-key" placeholder="OPENAI_API_KEY"><label for="vault-value">Value</label><input id="vault-value" type="password" placeholder="paste key"><button class="refresh" style="margin-top:12px;width:100%;background:var(--blue);color:#07111f;border:0;font-weight:800" onclick="saveVaultKey()">Save key</button><div id="vault-message" class="label" style="margin-top:8px"></div></div></div>
 <main><section id="chat" class="pane active"><div id="chat-log"><div class="msg bot">Hey Vikram — Lumis online hai. Complex task bhej; main plan, execute aur verify karunga.</div></div><div class="quick"><button class="chip" onclick="quick('/status')">Status</button><button class="chip" onclick="quick('Meri jobs dikha')">Jobs</button><button class="chip" onclick="quick('Meri automations dikha')">Automations</button><button class="chip" onclick="quick('/connect gmail')">Connect Gmail</button></div><form class="composer" onsubmit="event.preventDefault();sendMsg()"><input id="inp" placeholder="Lumis ko task do..." autocomplete="off"><button id="send">Send</button></form></section>
 <section id="ops" class="pane"><div class="section-title"><h2>Agent control</h2><button class="refresh" onclick="loadSnapshot()">Refresh</button></div><div class="cards"><div class="card"><div class="label">RUNNING JOBS</div><div id="running" class="metric blue">—</div></div><div class="card"><div class="label">UPTIME</div><div id="uptime" class="metric">—</div></div><div class="card"><div class="label">INTEGRATIONS</div><div id="integrations" class="metric green">—</div></div><div class="card"><div class="label">VAULT NOTES</div><div id="vault" class="metric orange">—</div></div></div><div class="section-title"><h2>Recent jobs</h2><span id="updated">Loading…</span></div><div id="jobs"></div></section>
 <section id="agents" class="pane"><div class="section-title"><h2>Your agents</h2><button class="refresh" onclick="addAgent()">+ New agent</button></div><div class="agent-intro">Mascot, naam aur color customize karo. Pin kiya hua agent hamesha list mein sabse upar rahega.</div><div id="agent-list" class="agent-list"></div></section>
@@ -3692,16 +3877,24 @@ function toggleWorkspace(force){{const sheet=document.getElementById('workspace-
 function chooseWorkspace(name,desc){{localStorage.setItem('lumis-workspace',JSON.stringify({{name,desc}}));document.getElementById('workspace-btn').textContent=name+'⌄';toggleWorkspace(false);fetch('/api/settings'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{workspace:name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}})}}).catch(()=>{{}})}}
 function initLumisShell(){{applyTheme(localStorage.getItem('lumis-theme')||'obsidian',false);try{{const w=JSON.parse(localStorage.getItem('lumis-workspace')||'{{}}');if(w.name)document.getElementById('workspace-btn').textContent=w.name+'⌄'}}catch(e){{}};fetch('/api/settings'+q).then(r=>r.json()).then(d=>{{if(d.settings?.theme)applyTheme(d.settings.theme,false);if(d.settings?.workspace){{const label=d.settings.workspace.replace(/[-_]/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase());document.getElementById('workspace-btn').textContent=label+'⌄';localStorage.setItem('lumis-workspace',JSON.stringify({{name:label,desc:''}}))}}}}).catch(()=>{{}})}}
 function tab(name){{document.querySelectorAll('.pane').forEach(x=>x.classList.remove('active'));document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));document.getElementById(name).classList.add('active');document.getElementById('n-'+name).classList.add('active')}}
+let vaultCategory='model';
+function toggleVault(force){{const sheet=document.getElementById('vault-sheet'),back=document.getElementById('vault-backdrop');const open=typeof force==='boolean'?force:!sheet.classList.contains('open');sheet.classList.toggle('open',open);back.classList.toggle('open',open);if(open)loadVault()}}
+function vaultTab(cat){{vaultCategory=cat;loadVault()}}
+async function loadVault(){{const list=document.getElementById('vault-list');if(!list)return;list.innerHTML='<div class="label">Loading…</div>';try{{const r=await fetch('/api/vault'+q);const d=await r.json();const keys=(d.keys||[]).filter(k=>vaultCategory==='daytona'?k.category==='daytona':k.category!=='daytona');list.innerHTML=keys.map(k=>`<div class="provider-card"><div><h3>${{esc(k.key_name)}}</h3><p>${{esc(k.masked_value)}} · ${{esc(k.category)}}</p></div><button class="refresh" onclick="deleteVaultKey('${{esc(k.key_name)}}')">Delete</button></div>`).join('')||'<div class="label">'+(d.error||'No keys saved yet.')+'</div>'}}catch(e){{list.innerHTML='<div class="label">Vault offline.</div>'}}}}
+async function saveVaultKey(){{const msg=document.getElementById('vault-message');const key_name=document.getElementById('vault-key').value.trim();const value=document.getElementById('vault-value').value;if(!key_name||!value){{msg.textContent='Key name aur value required hain.';return}}msg.textContent='Saving…';try{{const r=await fetch('/api/vault'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{key_name,value,category:vaultCategory==='daytona'?'daytona':'model'}})}});const d=await r.json();msg.textContent=d.ok?'Saved — bina redeploy live.':(d.error||'Save failed');if(d.ok){{document.getElementById('vault-key').value='';document.getElementById('vault-value').value='';loadVault()}}}}catch(e){{msg.textContent='Vault API unavailable.'}}}}
+async function deleteVaultKey(name){{try{{await fetch('/api/vault/'+encodeURIComponent(name)+q,{{method:'DELETE'}});loadVault()}}catch(e){{}}}}
+function setMascotState(state){{document.querySelectorAll('.lumis-mascot').forEach(m=>m.setAttribute('data-state',state))}}
+function renderShots(list){{if(!list||!list.length)return;list.forEach(u=>{{const img=document.createElement('img');img.className='shot';img.src=u;logEl.appendChild(img)}});logEl.scrollTop=logEl.scrollHeight}}
 function linkify(t){{const e=String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');return e.replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>')}}
 function add(role,text){{const d=document.createElement('div');d.className='msg '+role;d.innerHTML=linkify(text);logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;return d}}
 function quick(t){{inp.value=t;sendMsg()}}
-async function sendMsg(){{const text=inp.value.trim();if(!text||send.disabled)return;inp.value='';add('user',text);const wait=add('bot','Thinking…');send.disabled=true;try{{const r=await fetch('/api/chat'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{message:text}})}});const d=await r.json();wait.innerHTML=linkify(d.reply||d.error||'No reply')}}catch(e){{wait.textContent='Network error: '+e}}finally{{send.disabled=false;inp.focus()}}}}
+async function sendMsg(){{const text=inp.value.trim();if(!text||send.disabled)return;inp.value='';add('user',text);const wait=add('bot','Thinking…');send.disabled=true;setMascotState('thinking');try{{const r=await fetch('/api/chat'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{message:text}})}});const d=await r.json();wait.innerHTML=linkify(d.reply||d.error||'No reply');renderShots(d.screenshots)}}catch(e){{wait.textContent='Network error: '+e}}finally{{send.disabled=false;setMascotState('idle');inp.focus()}}}}
 function esc(t){{return String(t||'').replace(/[&<>"']/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]))}}
 const AGENT_KEY='lumis-agents-v1'; const COLORS=['#57a6ff','#b48cff','#3ddc97','#ffb86b','#ff7180','#f472d0'];
 function defaultAgents(){{return [{{id:'core',name:'Lumis Core',role:'Personal operator · balanced model',color:'#57a6ff',pinned:true}},{{id:'scout',name:'Scout',role:'Research & web intelligence',color:'#3ddc97',pinned:false}},{{id:'forge',name:'Forge',role:'Coding & automation',color:'#ffb86b',pinned:false}}]}}
 function getAgents(){{try{{const x=JSON.parse(localStorage.getItem(AGENT_KEY));return Array.isArray(x)&&x.length?x:defaultAgents()}}catch(e){{return defaultAgents()}}}}
 function saveAgents(a){{localStorage.setItem(AGENT_KEY,JSON.stringify(a))}}
-function renderAgents(){{const list=document.getElementById('agent-list');if(!list)return;const agents=getAgents().sort((a,b)=>Number(b.pinned)-Number(a.pinned));list.innerHTML=agents.map((a,i)=>`<div class="agent-card ${{a.pinned?'pinned':''}}" data-id="${{esc(a.id)}}"><div class="mascot" style="--agent-color:${{esc(a.color)}}"><span class="mascot-mouth"></span></div><div class="agent-main"><div class="agent-top"><input class="agent-name" value="${{esc(a.name)}}" aria-label="Agent name" onchange="renameAgent('${{esc(a.id)}}',this.value)">${{a.pinned?'<span style="color:var(--orange);font-size:.68rem">PINNED</span>':''}}</div><div class="agent-meta">${{esc(a.role)}}</div></div><div class="agent-actions"><button class="pin-btn ${{a.pinned?'active':''}}" onclick="togglePin('${{esc(a.id)}}')">${{a.pinned?'★ Pinned':'☆ Pin'}}</button><div class="colors">${{COLORS.map(c=>`<button class="color-dot ${{c.toLowerCase()===String(a.color).toLowerCase()?'selected':''}}" style="background:${{c}}" aria-label="Set color" onclick="setAgentColor('${{esc(a.id)}}','${{c}}')"></button>`).join('')}}</div></div></div>`).join('')}}
+function renderAgents(){{const list=document.getElementById('agent-list');if(!list)return;const agents=getAgents().sort((a,b)=>Number(b.pinned)-Number(a.pinned));list.innerHTML=agents.map((a,i)=>`<div class="agent-card ${{a.pinned?'pinned':''}}" data-id="${{esc(a.id)}}"><div class="mascot lumis-mascot" data-state="idle" style="--agent-color:${{esc(a.color)}}"><span class="mascot-mouth"></span></div><div class="agent-main"><div class="agent-top"><input class="agent-name" value="${{esc(a.name)}}" aria-label="Agent name" onchange="renameAgent('${{esc(a.id)}}',this.value)">${{a.pinned?'<span style="color:var(--orange);font-size:.68rem">PINNED</span>':''}}</div><div class="agent-meta">${{esc(a.role)}}</div></div><div class="agent-actions"><button class="pin-btn ${{a.pinned?'active':''}}" onclick="togglePin('${{esc(a.id)}}')">${{a.pinned?'★ Pinned':'☆ Pin'}}</button><div class="colors">${{COLORS.map(c=>`<button class="color-dot ${{c.toLowerCase()===String(a.color).toLowerCase()?'selected':''}}" style="background:${{c}}" aria-label="Set color" onclick="setAgentColor('${{esc(a.id)}}','${{c}}')"></button>`).join('')}}</div></div></div>`).join('')}}
 function updateAgent(id,fn){{const a=getAgents();const x=a.find(v=>v.id===id);if(x){{fn(x);saveAgents(a);renderAgents()}}}}
 function togglePin(id){{updateAgent(id,x=>x.pinned=!x.pinned)}}
 function renameAgent(id,name){{const clean=String(name||'').trim().slice(0,28);if(clean)updateAgent(id,x=>x.name=clean)}}
@@ -3711,6 +3904,7 @@ async function loadProviders(){{const list=document.getElementById('provider-lis
 async function testProvider(id){{const msg=document.getElementById('provider-message');msg.textContent='Testing '+id+'…';try{{const r=await fetch('/api/providers/test'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id}})}});const d=await r.json();msg.textContent=d.ok?'Ready · '+(d.latency_ms||0)+' ms':(d.message||'Connection failed')}}catch(e){{msg.textContent='Provider test unavailable.'}}}}
 async function saveProvider(){{const msg=document.getElementById('provider-message');const caps={{}};document.querySelectorAll('#providers .cap input:checked').forEach(x=>caps[x.value]=true);const body={{id:document.getElementById('provider-id').value.trim(),provider:document.getElementById('provider-name').value,model:document.getElementById('provider-model').value.trim(),base_url:document.getElementById('provider-url').value.trim(),capabilities:caps,priority:Number(document.getElementById('provider-priority').value||100)}};if(!body.id||!body.model){{msg.textContent='Profile ID aur model required hai.';return}};msg.textContent='Saving…';try{{const r=await fetch('/api/providers'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(body)}});const d=await r.json();msg.textContent=d.ok?'Saved — API keys browser mein store nahi hoti.':(d.error||'Save failed');if(d.ok){{document.getElementById('provider-id').value='';document.getElementById('provider-model').value='';loadProviders()}}}}catch(e){{msg.textContent='Provider API unavailable.'}}}}
 async function loadSnapshot(){{try{{const r=await fetch('/api/snapshot'+q);const d=await r.json();document.getElementById('running').textContent=d.running_jobs;document.getElementById('uptime').textContent=d.uptime;document.getElementById('integrations').textContent=Object.values(d.integrations||{{}}).filter(Boolean).length+'/'+Object.keys(d.integrations||{{}}).length;document.getElementById('vault').textContent=Object.values(d.vault||{{}}).reduce((a,b)=>a+b,0);document.getElementById('updated').textContent=d.time;document.getElementById('jobs').innerHTML=(d.jobs||[]).map(j=>`<div class="job"><div class="job-head"><span>${{esc(j.prompt||j.id||'Job')}}</span><span class="badge ${{esc(j.status)}}">${{esc(j.status)}}</span></div><div class="job-desc">${{esc(j.activity||j.finished_at||'Waiting for activity')}}</div></div>`).join('')||'<div class="card"><span class="label">No jobs yet.</span></div>';document.getElementById('skills').innerHTML=(d.skills||[]).map(x=>`<span class="skill">${{esc(x.replace(/\.md$/,''))}}</span>`).join('');document.getElementById('skill-count').textContent=(d.skills||[]).length+' loaded'}}catch(e){{document.getElementById('updated').textContent='Offline'}}}}
+inp.addEventListener('focus',()=>setMascotState('listening')); inp.addEventListener('blur',()=>setMascotState('idle'));
 if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js'+q).catch(()=>{{}}); initLumisShell(); renderAgents(); loadSnapshot(); setInterval(loadSnapshot,15000);
 </script></body></html>'''
 
@@ -3812,6 +4006,66 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             payload = {"ok": True, "providers": LUMIS_STORE.list_providers() if LUMIS_STORE else []}
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
+        if parsed.path == "/static/mascot_animations.css":
+            css_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lumis_core", "mascot_animations.css")
+            try:
+                with open(css_path, "r", encoding="utf-8") as css_fh:
+                    css_body = css_fh.read()
+            except Exception:
+                css_body = ""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/css; charset=utf-8")
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.end_headers()
+            self.wfile.write(css_body.encode("utf-8"))
+            return
+
+        if parsed.path.startswith("/api/screenshot/"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            shot_id = re.sub(r"[^a-z0-9]", "", parsed.path[len("/api/screenshot/") :].lower())
+            with STATE_LOCK:
+                shot_url = CLOUD_SHOTS.get(shot_id, "")
+            raw_b64 = shot_url.split(",", 1)[1] if "," in shot_url else ""
+            try:
+                png_bytes = base64.b64decode(raw_b64) if raw_b64 else b""
+            except Exception:
+                png_bytes = b""
+            if not png_bytes:
+                self.send_response(404)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"screenshot not found"}')
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(png_bytes)
+            return
+
+        if parsed.path == "/api/vault":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            if not LUMIS_VAULT:
+                payload, status = {"ok": False, "error": "Vault unavailable: " + ("; ".join(LUMIS_CORE_ERRORS) or "encryption dependency missing")}, 503
+            else:
+                try:
+                    payload, status = {"ok": True, "keys": LUMIS_VAULT.list_masked()}, 200
+                except Exception as exc:
+                    payload, status = {"ok": False, "error": redact_secrets(str(exc))}, 500
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             return
@@ -3933,6 +4187,46 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             return
+        if parsed.path == "/api/vault":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            if not LUMIS_VAULT:
+                self.send_response(503)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(json.dumps({"ok": False, "error": "Vault unavailable: " + ("; ".join(LUMIS_CORE_ERRORS) or "encryption dependency missing")}).encode("utf-8"))
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(min(length, 32768)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw or "{}")
+            except Exception:
+                body = {}
+            if not isinstance(body, dict):
+                body = {}
+            key_name = re.sub(r"[^A-Za-z0-9_.-]", "", str(body.get("key_name", "")).strip())[:80]
+            plain_value = str(body.get("value", "")).strip()
+            category = str(body.get("category", "model")).strip().lower()[:32] or "model"
+            meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
+            if not key_name or not plain_value:
+                payload, status = {"ok": False, "error": "key_name aur value required hain"}, 400
+            else:
+                try:
+                    LUMIS_VAULT.set_secret(key_name, plain_value, category, meta)
+                    audit_log("vault", "vault:set", f"{key_name} ({category})")
+                    payload, status = {"ok": True, "keys": LUMIS_VAULT.list_masked()}, 200
+                except Exception as exc:
+                    payload, status = {"ok": False, "error": redact_secrets(str(exc))}, 500
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/api/chat":
             if not self._check_key(qs):
                 self.send_response(403)
@@ -3952,12 +4246,19 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             elif msg_text.startswith("/"):
                 reply = handle_command(target_chat, msg_text)
             else:
+                with STATE_LOCK:
+                    RECENT_SHOTS.clear()
                 reply = run_agent_turn(target_chat, msg_text, max_turns=MAX_AGENT_TURNS)
             reply = redact_secrets(reply or "(no reply)")
+            with STATE_LOCK:
+                shot_ids = list(RECENT_SHOTS)
+                RECENT_SHOTS.clear()
+            key_q = f"?key={urllib.parse.quote(DASHBOARD_KEY)}" if DASHBOARD_KEY else ""
+            shot_links = [f"/api/screenshot/{sid}{key_q}" for sid in shot_ids if sid]
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.end_headers()
-            self.wfile.write(json.dumps({"ok": True, "reply": reply}, ensure_ascii=False).encode("utf-8"))
+            self.wfile.write(json.dumps({"ok": True, "reply": reply, "screenshots": shot_links}, ensure_ascii=False).encode("utf-8"))
             return
 
         if parsed.path.startswith("/api/automation/"):
@@ -4003,6 +4304,43 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(json.dumps({"ok": True, "webhook": hook_name}).encode("utf-8"))
+            return
+        self.send_response(404)
+        self.end_headers()
+
+    def do_DELETE(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path.startswith("/api/vault/"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            if not LUMIS_VAULT:
+                self.send_response(503)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(json.dumps({"ok": False, "error": "Vault unavailable: " + ("; ".join(LUMIS_CORE_ERRORS) or "encryption dependency missing")}).encode("utf-8"))
+                return
+            key_name = re.sub(r"[^A-Za-z0-9_.-]", "", parsed.path[len("/api/vault/") :])
+            if not key_name:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"key_name required"}')
+                return
+            try:
+                LUMIS_VAULT.delete_secret(key_name)
+                audit_log("vault", "vault:delete", key_name)
+                payload, status = {"ok": True, "keys": LUMIS_VAULT.list_masked()}, 200
+            except Exception as exc:
+                payload, status = {"ok": False, "error": redact_secrets(str(exc))}, 500
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             return
         self.send_response(404)
         self.end_headers()

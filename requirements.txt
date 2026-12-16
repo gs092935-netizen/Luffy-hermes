@@ -1,2 +1,5 @@
 daytona[v0-sdk]>=2,<3
 edge-tts
+cryptography
+httpx
+playwright
