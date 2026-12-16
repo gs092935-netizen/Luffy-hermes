@@ -34,7 +34,7 @@ class UnifiedModelRouter:
         self,
         messages: List[Dict[str, str]],
         profiles: List[Dict[str, Any]],
-        temperature: float = 0.4,
+        temperature: float = 0.75,
         timeout: float = 45.0,
     ) -> Dict[str, Any]:
         """
