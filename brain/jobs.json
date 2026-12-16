@@ -6,7 +6,7 @@
     "profile": "default",
     "prompt": "Karna fir toh",
     "status": "RUNNING",
-    "activity": "Thinking",
+    "activity": "Searching the live internet",
     "started_at": "2026-12-16 16:48 IST",
     "started_ts": 1797419924.1441855
   },
@@ -27,10 +27,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Are u even fucking mad kbse ek hi cheez repeat kiye ja raha hai tu ki agent reach install ho gya",
-    "status": "RUNNING",
-    "activity": "Searching the live internet",
+    "status": "DONE",
+    "activity": "Running command on Daytona cloud computer -> Executing Python on Daytona -> Executing Python on Daytona -> Executing Python on Daytona",
     "started_at": "2026-12-16 16:46 IST",
-    "started_ts": 1797419806.4562004
+    "started_ts": 1797419806.4562004,
+    "finished_at": "2026-12-16 16:55 IST"
   },
   "a42fe": {
     "id": "a42fe",
