@@ -1,4 +1,15 @@
 {
+  "b793b": {
+    "id": "b793b",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Hii",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 11:21 IST",
+    "started_ts": 1797400300.6461883
+  },
   "f038e": {
     "id": "f038e",
     "chat_id": "7802477160",
@@ -275,17 +286,5 @@
     "started_at": "2026-12-16 03:35 IST",
     "started_ts": 1797372347.1729052,
     "finished_at": "2026-12-16 03:36 IST"
-  },
-  "9a6e2": {
-    "id": "9a6e2",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Ha banana",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-16 03:33 IST",
-    "started_ts": 1797372214.2716603,
-    "finished_at": "2026-12-16 03:33 IST"
   }
 }
