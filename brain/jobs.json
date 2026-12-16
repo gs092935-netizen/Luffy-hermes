@@ -5,10 +5,11 @@
     "mode": "uncensored2",
     "profile": "default",
     "prompt": "Kya hua bhai atleast reply toh diya kar",
-    "status": "RUNNING",
-    "activity": "Thinking",
+    "status": "DONE",
+    "activity": "Running command on Daytona cloud computer -> Running command on Daytona cloud computer -> Running command on Daytona cloud computer -> Running command on Daytona cloud computer",
     "started_at": "2026-12-16 16:40 IST",
-    "started_ts": 1797419430.161928
+    "started_ts": 1797419430.161928,
+    "finished_at": "2026-12-16 16:42 IST"
   },
   "1568f": {
     "id": "1568f",
