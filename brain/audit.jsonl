@@ -113,3 +113,4 @@
 {"ts": "2026-12-16 13:15 IST", "chat_id": "7802477160", "event": "tool:daytona_exec", "detail": "{\"command\": \"find / -name \\\"toolu_0128YQn6tV516758b68Q2J2u.txt\\\" -not -path \\\"/proc/*\\\" -not -path \\\"/sys/*\\\" 2>/dev/null | head -5; ls ~/.claude/projects/-workspace/ 2>/dev/null\"}"}
 {"ts": "2026-12-16 15:31 IST", "chat_id": "7802477160", "event": "tool:fetch_web", "detail": "{\"url\": \"https://raw.githubusercontent.com/Panniantong/Agent-Reach/main/docs/install.md\"}"}
 {"ts": "2026-12-16 15:31 IST", "chat_id": "7802477160", "event": "tool:daytona_exec", "detail": "{\"command\": \"agent-reach version 2>&1; echo \\\"---\\\"; uv --version 2>&1\"}"}
+{"ts": "2026-12-16 15:31 IST", "chat_id": "7802477160", "event": "tool:daytona_exec", "detail": "{\"command\": \"uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip 2>&1\"}"}
