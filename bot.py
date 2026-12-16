@@ -1508,6 +1508,43 @@ def dark_room_verify(user_prompt: str, tool_name: str, args: Dict[str, Any]) -> 
 # ---------------------------------------------------------------------------
 # LLM Client (NVIDIA VL + Groq + Uncensored1 + Uncensored2)
 # ---------------------------------------------------------------------------
+def provider_credentials(provider: str) -> Tuple[str, str]:
+    """Resolve only server-side credentials for a provider profile."""
+    p = provider.strip().lower()
+    if p == "nvidia":
+        return NVIDIA_BASE_URL, NVIDIA_API_KEY
+    if p == "groq":
+        return GROQ_BASE_URL, GROQ_API_KEY
+    if p == "openai":
+        return os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"), os.getenv("OPENAI_API_KEY", "").strip()
+    if p in {"custom", "ollama"}:
+        return "", ""
+    return os.getenv(f"{p.upper()}_BASE_URL", "").rstrip("/"), os.getenv(f"{p.upper()}_API_KEY", "").strip()
+
+
+def test_provider_profile(profile: Dict[str, Any]) -> Dict[str, Any]:
+    """Perform a real, bounded provider health check without exposing secrets."""
+    provider = str(profile.get("provider", "custom"))
+    base_url = str(profile.get("base_url", "")).strip().rstrip("/") or provider_credentials(provider)[0]
+    api_key = provider_credentials(provider)[1]
+    if provider.lower() in {"custom", "ollama"} and not api_key:
+        api_key = "ollama"
+    if not base_url:
+        return {"ok": False, "status": "not_configured", "message": "Base URL ya server-side provider config missing hai."}
+    started = time.time()
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    try:
+        status, _, _ = http_request(f"{base_url}/models", headers=headers, timeout=12)
+        elapsed_ms = int((time.time() - started) * 1000)
+        if status == 200:
+            return {"ok": True, "status": "ready", "latency_ms": elapsed_ms, "message": "Provider reachable hai."}
+        if status in (401, 403):
+            return {"ok": False, "status": "auth_error", "latency_ms": elapsed_ms, "message": "Provider reachable hai, lekin credentials reject hue."}
+        return {"ok": False, "status": "http_error", "http_status": status, "latency_ms": elapsed_ms, "message": f"Provider ne HTTP {status} return kiya."}
+    except Exception as exc:
+        return {"ok": False, "status": "network_error", "message": redact_secrets(str(exc))[:240]}
+
+
 def call_llm(
     messages: List[Dict[str, Any]],
     mode: str = "censored",
@@ -1580,6 +1617,26 @@ def call_llm(
         return _post_custom(url, model)
 
     errors = []
+    # Saved provider profiles run first by explicit priority, but only when a
+    # compatible server-side credential is available. Existing env-based routes
+    # remain the fallback, so adding a profile cannot break current deployments.
+    if LUMIS_STORE:
+        for profile in LUMIS_STORE.list_providers():
+            provider = str(profile.get("provider", "custom")).lower()
+            base_url = str(profile.get("base_url", "")).strip() or provider_credentials(provider)[0]
+            api_key = provider_credentials(provider)[1]
+            if not base_url or (provider not in {"custom", "ollama"} and not api_key):
+                continue
+            caps = profile.get("capabilities") or {}
+            if tools and caps and not bool(caps.get("tools")):
+                continue
+            try:
+                res = _post(base_url, api_key or "ollama", str(profile.get("model", "")), use_tools=bool(tools), m_tokens=max_tokens)
+                if res.get("content") or res.get("tool_calls"):
+                    res["provider"] = f"{provider}:{profile.get('id', profile.get('model', 'saved'))}"
+                    return res
+            except Exception as exc:
+                errors.append(f"{provider}:{profile.get('id', 'saved')}: {exc}")
     if NVIDIA_API_KEY:
         try:
             res = _post(NVIDIA_BASE_URL, NVIDIA_API_KEY, NVIDIA_MODEL, use_tools=bool(tools), m_tokens=max_tokens)
@@ -3650,7 +3707,8 @@ function togglePin(id){{updateAgent(id,x=>x.pinned=!x.pinned)}}
 function renameAgent(id,name){{const clean=String(name||'').trim().slice(0,28);if(clean)updateAgent(id,x=>x.name=clean)}}
 function setAgentColor(id,color){{updateAgent(id,x=>x.color=color)}}
 function addAgent(){{const a=getAgents();const id='agent-'+Date.now();a.push({{id,name:'New agent',role:'Custom Lumis agent',color:'#b48cff',pinned:false}});saveAgents(a);renderAgents();setTimeout(()=>{{const x=document.querySelector(`[data-id="${{id}}"] .agent-name`);if(x){{x.focus();x.select()}}}},50)}}
-async function loadProviders(){{const list=document.getElementById('provider-list');if(!list)return;try{{const r=await fetch('/api/providers'+q);const d=await r.json();const ps=d.providers||[];document.getElementById('provider-count').textContent=ps.length+' saved';list.innerHTML=ps.map(x=>`<div class="provider-card"><div><h3>${{esc(x.provider)}} · ${{esc(x.id)}}</h3><p>${{esc(x.model)}}${{x.base_url?' · '+esc(x.base_url):''}}</p></div><span class="provider-priority">P${{esc(x.priority)}}</span></div>`).join('')||'<div class="card"><span class="label">No provider profiles yet.</span></div>'}}catch(e){{list.innerHTML='<div class="card"><span class="label">Provider hub offline.</span></div>'}}}}
+async function loadProviders(){{const list=document.getElementById('provider-list');if(!list)return;try{{const r=await fetch('/api/providers'+q);const d=await r.json();const ps=d.providers||[];document.getElementById('provider-count').textContent=ps.length+' saved';list.innerHTML=ps.map(x=>`<div class="provider-card"><div><h3>${{esc(x.provider)}} · ${{esc(x.id)}}</h3><p>${{esc(x.model)}}${{x.base_url?' · '+esc(x.base_url):''}}</p></div><span><span class="provider-priority">P${{esc(x.priority)}}</span><button class="refresh" style="margin-left:6px;padding:5px 7px" onclick="testProvider('${{esc(x.id)}}')">Test</button></span></div>`).join('')||'<div class="card"><span class="label">No provider profiles yet.</span></div>'}}catch(e){{list.innerHTML='<div class="card"><span class="label">Provider hub offline.</span></div>'}}}}
+async function testProvider(id){{const msg=document.getElementById('provider-message');msg.textContent='Testing '+id+'…';try{{const r=await fetch('/api/providers/test'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id}})}});const d=await r.json();msg.textContent=d.ok?'Ready · '+(d.latency_ms||0)+' ms':(d.message||'Connection failed')}}catch(e){{msg.textContent='Provider test unavailable.'}}}}
 async function saveProvider(){{const msg=document.getElementById('provider-message');const caps={{}};document.querySelectorAll('#providers .cap input:checked').forEach(x=>caps[x.value]=true);const body={{id:document.getElementById('provider-id').value.trim(),provider:document.getElementById('provider-name').value,model:document.getElementById('provider-model').value.trim(),base_url:document.getElementById('provider-url').value.trim(),capabilities:caps,priority:Number(document.getElementById('provider-priority').value||100)}};if(!body.id||!body.model){{msg.textContent='Profile ID aur model required hai.';return}};msg.textContent='Saving…';try{{const r=await fetch('/api/providers'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(body)}});const d=await r.json();msg.textContent=d.ok?'Saved — API keys browser mein store nahi hoti.':(d.error||'Save failed');if(d.ok){{document.getElementById('provider-id').value='';document.getElementById('provider-model').value='';loadProviders()}}}}catch(e){{msg.textContent='Provider API unavailable.'}}}}
 async function loadSnapshot(){{try{{const r=await fetch('/api/snapshot'+q);const d=await r.json();document.getElementById('running').textContent=d.running_jobs;document.getElementById('uptime').textContent=d.uptime;document.getElementById('integrations').textContent=Object.values(d.integrations||{{}}).filter(Boolean).length+'/'+Object.keys(d.integrations||{{}}).length;document.getElementById('vault').textContent=Object.values(d.vault||{{}}).reduce((a,b)=>a+b,0);document.getElementById('updated').textContent=d.time;document.getElementById('jobs').innerHTML=(d.jobs||[]).map(j=>`<div class="job"><div class="job-head"><span>${{esc(j.prompt||j.id||'Job')}}</span><span class="badge ${{esc(j.status)}}">${{esc(j.status)}}</span></div><div class="job-desc">${{esc(j.activity||j.finished_at||'Waiting for activity')}}</div></div>`).join('')||'<div class="card"><span class="label">No jobs yet.</span></div>';document.getElementById('skills').innerHTML=(d.skills||[]).map(x=>`<span class="skill">${{esc(x.replace(/\.md$/,''))}}</span>`).join('');document.getElementById('skill-count').textContent=(d.skills||[]).length+' loaded'}}catch(e){{document.getElementById('updated').textContent='Offline'}}}}
 if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js'+q).catch(()=>{{}}); initLumisShell(); renderAgents(); loadSnapshot(); setInterval(loadSnapshot,15000);
@@ -3808,6 +3866,27 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path == "/api/providers/test":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(min(length, 32768)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw or "{}")
+            except Exception:
+                body = {}
+            profile_id = re.sub(r"[^a-z0-9_-]", "", str(body.get("id", "")).lower())
+            profiles = LUMIS_STORE.list_providers() if LUMIS_STORE else []
+            profile = next((x for x in profiles if x.get("id") == profile_id), None)
+            result = test_provider_profile(profile) if profile else {"ok": False, "status": "not_found", "message": "Provider profile nahi mila."}
+            self.send_response(200 if result.get("ok") else 502)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(json.dumps(result, ensure_ascii=False).encode("utf-8"))
+            return
         if parsed.path in ("/api/settings", "/api/workspaces", "/api/providers"):
             if not self._check_key(qs):
                 self.send_response(403)
