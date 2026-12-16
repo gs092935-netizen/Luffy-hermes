@@ -1,0 +1,72 @@
+/* Lumis 3D Clay Mascot Micro-Animations */
+.lumis-mascot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+}
+
+/* 1. Idle State: Gentle breathing & float */
+.lumis-mascot[data-state="idle"] {
+  animation: lumis-breathe 3.8s ease-in-out infinite;
+}
+
+/* 2. Listening State: Expanding obsidian/amber voice aura */
+.lumis-mascot[data-state="listening"] {
+  animation: lumis-pulse-ring 1.6s ease-out infinite;
+}
+
+/* 3. Thinking / Cloud Routing State: Orbital glow & subtle tilt */
+.lumis-mascot[data-state="thinking"] {
+  animation: lumis-think-hover 1.8s ease-in-out infinite;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.45);
+}
+
+/* 4. Coding / Daytona Execution State: Active emerald status ring */
+.lumis-mascot[data-state="coding"] {
+  box-shadow: 0 0 0 3px rgba(48, 209, 88, 0.65), 0 10px 28px rgba(48, 209, 88, 0.25);
+}
+
+/* 4-Bar Voice Waveform */
+.lumis-waveform {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+}
+
+.lumis-waveform span {
+  width: 3px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: lumis-wave 1.1s ease-in-out infinite;
+}
+
+.lumis-waveform span:nth-child(2) { animation-delay: 0.15s; }
+.lumis-waveform span:nth-child(3) { animation-delay: 0.30s; }
+.lumis-waveform span:nth-child(4) { animation-delay: 0.45s; }
+
+@keyframes lumis-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.03); }
+}
+
+@keyframes lumis-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.55); }
+  70% { box-shadow: 0 0 0 16px rgba(249, 115, 22, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0); }
+}
+
+@keyframes lumis-think-hover {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  33% { transform: translateY(-5px) rotate(-3deg); }
+  66% { transform: translateY(-3px) rotate(3deg); }
+}
+
+@keyframes lumis-wave {
+  0%, 100% { height: 5px; }
+  50% { height: 18px; }
+}
