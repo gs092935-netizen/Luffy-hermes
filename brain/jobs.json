@@ -1,4 +1,15 @@
 {
+  "4e624": {
+    "id": "4e624",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Hii",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 10:34 IST",
+    "started_ts": 1797397441.555957
+  },
   "caef0": {
     "id": "caef0",
     "chat_id": "7802477160",
@@ -278,17 +289,5 @@
     "started_at": "2026-12-16 03:23 IST",
     "started_ts": 1797371631.7624023,
     "finished_at": "2026-12-16 03:24 IST"
-  },
-  "5ca0d": {
-    "id": "5ca0d",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Mere Master tracker dekh",
-    "status": "DONE",
-    "activity": "Searching Obsidian Vault -> Searching Obsidian Vault -> Checking connected apps",
-    "started_at": "2026-12-16 03:23 IST",
-    "started_ts": 1797371581.6951983,
-    "finished_at": "2026-12-16 03:23 IST"
   }
 }
