@@ -9,9 +9,25 @@
     "chat_id": "7802477160",
     "enabled": true,
     "last_run_date": "2026-12-16",
-    "last_run_ist": "",
-    "last_status": "READY",
-    "last_receipt": null,
+    "last_run_ist": "2026-12-16 06:30 IST",
+    "last_status": "OK",
+    "last_receipt": {
+      "agent": "agent1_lead_finder",
+      "run_at": "2026-12-16 01:00:35 IST",
+      "spreadsheet_id": "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q",
+      "target_count": 100,
+      "raw_found": 0,
+      "mx_verified": 0,
+      "after_dedupe": 0,
+      "final_appended": 0,
+      "tabs_checked": [
+        "Email Tracker",
+        "Application / Forms Tracker",
+        "Sales Pipeline"
+      ],
+      "status": "no_new_leads",
+      "receipt_type": "lead_finder_daily"
+    },
     "updated_ist": "2026-12-16 03:31 IST"
   }
 }
