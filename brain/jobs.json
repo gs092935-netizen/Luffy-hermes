@@ -1,4 +1,15 @@
 {
+  "14126": {
+    "id": "14126",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "[Replying to: \"Thea, Reddit aur Telegram dono abhi tak block kar rahe hain. Main abhi ek aur approach try karta hoon - m",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 11:39 IST",
+    "started_ts": 1797401380.9923193
+  },
   "e5c64": {
     "id": "e5c64",
     "chat_id": "7802477160",
@@ -274,17 +285,5 @@
     "started_at": "2026-12-16 03:38 IST",
     "started_ts": 1797372485.4658232,
     "finished_at": "2026-12-16 03:38 IST"
-  },
-  "4512f": {
-    "id": "4512f",
-    "chat_id": "7802477160",
-    "mode": "uncensored2",
-    "profile": "default",
-    "prompt": "Haa bana de Bhai",
-    "status": "DONE",
-    "activity": "Completed",
-    "started_at": "2026-12-16 03:37 IST",
-    "started_ts": 1797372450.8296509,
-    "finished_at": "2026-12-16 03:37 IST"
   }
 }
