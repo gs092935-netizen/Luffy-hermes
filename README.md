@@ -9,6 +9,8 @@ Lumis AI is a mobile-first autonomous agent workspace built on top of the Luffy 
 - Live job, uptime, integration and vault snapshot
 - GitHub-backed persistent brain and audit trail
 - Protected dashboard and chat APIs using `DASHBOARD_KEY`
+- Persistent settings/workspace APIs: `GET/POST /api/settings`, `GET/POST /api/workspaces`
+- Model Provider Hub API: `GET/POST /api/providers` for non-secret provider profiles
 - SQLite-backed Lumis foundation in `lumis_core/` for settings, workspaces, agents and provider profiles
 - Deterministic provider registry with capability-aware fallback selection
 
@@ -24,6 +26,8 @@ Open `http://localhost:10000/app?key=dev-key`.
 ## Important environment variables
 
 `DASHBOARD_KEY` protects the web app and APIs. `LUMIS_STATE_DB` optionally selects the SQLite state path; the default is `/opt/data/lumis.db` in a container. Existing Hermes variables such as `TELEGRAM_BOT_TOKEN`, `NVIDIA_API_KEY`, `GROQ_API_KEY`, `DAYTONA_API_KEY`, `GITHUB_TOKEN` and `GITHUB_REPO` continue to work.
+
+Provider profiles deliberately store only routing metadata (provider, model, base URL, capabilities and priority). API keys are not accepted by these browser-facing endpoints and remain environment/secret-manager concerns.
 
 ## Architecture direction
 

@@ -3627,11 +3627,12 @@ main{{flex:1;min-height:0;display:flex;flex-direction:column}} .pane{{display:no
 <nav><button id="n-chat" class="active" onclick="tab('chat')"><span class="ico">⌂</span>Chat</button><button id="n-ops" onclick="tab('ops');loadSnapshot()"><span class="ico">◈</span>Ops</button><button id="n-agents" onclick="tab('agents');renderAgents()"><span class="ico">●</span>Agents</button><button id="n-brain" onclick="tab('brain');loadSnapshot()"><span class="ico">✦</span>Brain</button></nav></div>
 <script>
 const KEY={json.dumps(key_param or DASHBOARD_KEY)}; const q=KEY?'?key='+encodeURIComponent(KEY):''; const logEl=document.getElementById('chat-log'), inp=document.getElementById('inp'), send=document.getElementById('send');
-function setTheme(name){{document.body.classList.toggle('light',name==='porcelain');localStorage.setItem('lumis-theme',name);document.getElementById('theme-btn').textContent=name==='porcelain'?'◐':'☼'}}
+function applyTheme(name,persist){{document.body.classList.toggle('light',name==='porcelain');localStorage.setItem('lumis-theme',name);document.getElementById('theme-btn').textContent=name==='porcelain'?'◐':'☼';if(persist)fetch('/api/settings'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{theme:name}})}}).catch(()=>{{}})}}
+function setTheme(name){{applyTheme(name,true)}}
 function toggleTheme(){{setTheme(document.body.classList.contains('light')?'obsidian':'porcelain')}}
 function toggleWorkspace(force){{const sheet=document.getElementById('workspace-sheet'),back=document.getElementById('sheet-backdrop');const open=typeof force==='boolean'?force:!sheet.classList.contains('open');sheet.classList.toggle('open',open);back.classList.toggle('open',open)}}
-function chooseWorkspace(name,desc){{localStorage.setItem('lumis-workspace',JSON.stringify({{name,desc}}));document.getElementById('workspace-btn').textContent=name+'⌄';toggleWorkspace(false)}}
-function initLumisShell(){{setTheme(localStorage.getItem('lumis-theme')||'obsidian');try{{const w=JSON.parse(localStorage.getItem('lumis-workspace')||'{{}}');if(w.name)document.getElementById('workspace-btn').textContent=w.name+'⌄'}}catch(e){{}}}}
+function chooseWorkspace(name,desc){{localStorage.setItem('lumis-workspace',JSON.stringify({{name,desc}}));document.getElementById('workspace-btn').textContent=name+'⌄';toggleWorkspace(false);fetch('/api/settings'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{workspace:name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}})}}).catch(()=>{{}})}}
+function initLumisShell(){{applyTheme(localStorage.getItem('lumis-theme')||'obsidian',false);try{{const w=JSON.parse(localStorage.getItem('lumis-workspace')||'{{}}');if(w.name)document.getElementById('workspace-btn').textContent=w.name+'⌄'}}catch(e){{}};fetch('/api/settings'+q).then(r=>r.json()).then(d=>{{if(d.settings?.theme)applyTheme(d.settings.theme,false);if(d.settings?.workspace){{const label=d.settings.workspace.replace(/[-_]/g,' ').replace(/\\b\\w/g,c=>c.toUpperCase());document.getElementById('workspace-btn').textContent=label+'⌄';localStorage.setItem('lumis-workspace',JSON.stringify({{name:label,desc:''}}))}}}}).catch(()=>{{}})}}
 function tab(name){{document.querySelectorAll('.pane').forEach(x=>x.classList.remove('active'));document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));document.getElementById(name).classList.add('active');document.getElementById('n-'+name).classList.add('active')}}
 function linkify(t){{const e=String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');return e.replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>')}}
 function add(role,text){{const d=document.createElement('div');d.className='msg '+role;d.innerHTML=linkify(text);logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;return d}}
@@ -3741,6 +3742,19 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             return
 
+        if parsed.path == "/api/providers":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            payload = {"ok": True, "providers": LUMIS_STORE.list_providers() if LUMIS_STORE else []}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/app":
             if not self._check_key(qs):
                 self.send_response(403)
@@ -3791,7 +3805,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
-        if parsed.path in ("/api/settings", "/api/workspaces"):
+        if parsed.path in ("/api/settings", "/api/workspaces", "/api/providers"):
             if not self._check_key(qs):
                 self.send_response(403)
                 self.end_headers()
@@ -3812,6 +3826,17 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                     if key in body and isinstance(body[key], str) and len(body[key]) <= 80:
                         LUMIS_STORE.set_setting(key, body[key])
                 payload, status = {"ok": True, "settings": {"theme": LUMIS_STORE.get_setting("theme", "obsidian"), "workspace": LUMIS_STORE.get_setting("workspace", "personal")}}, 200
+            elif parsed.path == "/api/providers":
+                provider_id = re.sub(r"[^a-z0-9_-]", "", str(body.get("id", "")).lower())[:60]
+                provider = str(body.get("provider", "custom")).strip()[:40]
+                model = str(body.get("model", "")).strip()[:160]
+                base_url = str(body.get("base_url", "")).strip()[:300]
+                capabilities = body.get("capabilities", {})
+                if not provider_id or not model:
+                    payload, status = {"ok": False, "error": "Provider id and model are required"}, 400
+                else:
+                    LUMIS_STORE.upsert_provider({"id": provider_id, "provider": provider, "model": model, "base_url": base_url, "capabilities": capabilities if isinstance(capabilities, dict) else {}, "priority": int(body.get("priority", 100))})
+                    payload, status = {"ok": True, "providers": LUMIS_STORE.list_providers()}, 200
             else:
                 wid = re.sub(r"[^a-z0-9_-]", "", str(body.get("id", "")).lower())[:40]
                 name = str(body.get("name", "")).strip()[:80]
