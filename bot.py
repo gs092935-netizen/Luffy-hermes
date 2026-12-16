@@ -4777,6 +4777,58 @@ def connectors_status() -> Dict[str, Any]:
     return {"ok": True, "version": VERSION, "connectors": items}
 
 
+COMPOSIO_APPS = [
+    ("gmail", "Gmail"),
+    ("googledrive", "Google Drive"),
+    ("notion", "Notion"),
+    ("slack", "Slack"),
+    ("github", "GitHub"),
+    ("twitter", "X"),
+    ("googlecalendar", "Google Calendar"),
+    ("jira", "Jira"),
+]
+
+
+def composio_connected_slugs() -> Dict[str, bool]:
+    """Composio toolkits that have a live connected account (booleans only)."""
+    out: Dict[str, bool] = {}
+    if not COMPOSIO.enabled:
+        return out
+    try:
+        st, resp = http_json(
+            f"{COMPOSIO.BASE}/connected_accounts?user_ids=default",
+            headers=COMPOSIO._headers(),
+            timeout=20,
+        )
+        if st == 200 and isinstance(resp, dict):
+            for item in (resp.get("items") or []):
+                toolkit = item.get("toolkit")
+                slug = toolkit.get("slug") if isinstance(toolkit, dict) else item.get("appName")
+                slug = re.sub(r"[^a-z0-9]", "", str(slug or "").lower())
+                if slug:
+                    out[slug] = str(item.get("status", "")).upper() == "ACTIVE"
+    except Exception as exc:
+        log.warning("composio connected lookup failed: %s", redact_secrets(str(exc)))
+    return out
+
+
+def composio_apps_payload() -> Dict[str, Any]:
+    slugs = composio_connected_slugs()
+    apps = [{"slug": slug, "label": label, "connected": bool(slugs.get(slug))} for slug, label in COMPOSIO_APPS]
+    return {"ok": True, "enabled": COMPOSIO.enabled, "apps": apps}
+
+
+def composio_connect_payload(app_name: str) -> Dict[str, Any]:
+    """Structured 1-tap OAuth link for the apps screen (no secrets returned)."""
+    if not COMPOSIO.enabled:
+        return {"ok": False, "error": "Composio configured nahi hai — Render me COMPOSIO_API_KEY add karo."}
+    text = COMPOSIO.connect_app(app_name)
+    found = re.search(r"https?://[^\s]+", text or "")
+    if found:
+        return {"ok": True, "url": found.group(0)}
+    return {"ok": False, "error": text}
+
+
 def app_snapshot() -> Dict[str, Any]:
     with STATE_LOCK:
         jobs = sorted(ACTIVE_JOBS.values(), key=lambda x: x.get("started_ts", 0), reverse=True)[:20]
@@ -5050,6 +5102,20 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(connectors_status(), ensure_ascii=False).encode("utf-8"))
             return
 
+        if parsed.path == "/api/composio/apps":
+            # Booleans only: which Composio apps have a live connected account.
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(composio_apps_payload(), ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/api/snapshot":
             if not self._check_key(qs):
                 self.send_response(403)
@@ -5313,6 +5379,27 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path == "/api/composio/connect":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw = self.rfile.read(min(length, 32768)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw or "{}")
+            except Exception:
+                body = {}
+            app_name = re.sub(r"[^a-z0-9_]", "", str(body.get("app", "")).lower())[:40]
+            payload = composio_connect_payload(app_name) if app_name else {"ok": False, "error": "app chahiye"}
+            self.send_response(200 if payload.get("ok") else 502)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/api/providers/test":
             if not self._check_key(qs):
                 self.send_response(403)
