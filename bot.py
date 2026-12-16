@@ -1089,18 +1089,25 @@ def web_search(query: str, max_results: int = 8) -> str:
     limit = max(1, min(int(max_results or 8), 12))
     results: List[str] = []
 
+    ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
     try:
-        form_data = urllib.parse.urlencode({"q": q, "kl": "wt-wt"}).encode("utf-8")
         st, raw, _ = http_request(
-            "https://html.duckduckgo.com/html/",
-            method="POST",
-            headers={
-                "Content-Type": "application/x-www-form-urlencoded",
-                "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-            },
-            data=form_data,
+            f"https://html.duckduckgo.com/html/?{urllib.parse.urlencode({'q': q, 'kl': 'wt-wt'})}",
+            headers={"User-Agent": ua},
             timeout=20,
         )
+        if st != 200 or not raw:
+            form_data = urllib.parse.urlencode({"q": q, "kl": "wt-wt"}).encode("utf-8")
+            st, raw, _ = http_request(
+                "https://html.duckduckgo.com/html/",
+                method="POST",
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "User-Agent": ua,
+                },
+                data=form_data,
+                timeout=20,
+            )
         if st == 200 and raw:
             page = raw.decode("utf-8", errors="replace")
             links = re.findall(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>', page, flags=re.DOTALL)
@@ -1152,10 +1159,86 @@ def web_search(query: str, max_results: int = 8) -> str:
     return wrap_untrusted(f"web_search:{q}", f"Search Query: {q}\n\n" + "\n\n".join(results))
 
 
+def _is_reddit_url(url: str) -> bool:
+    try:
+        host = (urllib.parse.urlparse(url).hostname or "").lower()
+    except Exception:
+        return False
+    return "reddit.com" in host or "redd.it" in host
+
+
+def _reddit_rss_url(url: str) -> str:
+    """Map any Reddit page URL to its Atom feed. Feeds skip Reddit's bot-check."""
+    try:
+        p = urllib.parse.urlparse(url if url.startswith(("http://", "https://")) else "https://" + url)
+    except Exception:
+        return ""
+    host = (p.hostname or "").lower()
+    if "reddit.com" not in host and "redd.it" not in host:
+        return ""
+    path = (p.path or "/").rstrip("/")
+    if path.endswith(".rss"):
+        return "https://www.reddit.com" + path
+    parts = [x for x in path.split("/") if x]
+    if len(parts) >= 2 and parts[0].lower() == "r":
+        return f"https://www.reddit.com/r/{parts[1]}/hot/.rss"
+    if len(parts) >= 2 and parts[0].lower() in ("user", "u"):
+        return f"https://www.reddit.com/user/{parts[1]}/.rss"
+    return "https://www.reddit.com/.rss"
+
+
+def _reddit_rss_text(url: str, limit: int = 15) -> str:
+    """Fresh posts from a subreddit/user feed as plain text. Empty string when it fails."""
+    feed_url = _reddit_rss_url(url)
+    if not feed_url:
+        return ""
+    headers = {
+        "User-Agent": "LuffyAgent/7.3 (+https://luffy-hermes.onrender.com; reddit rss reader)",
+        "Accept": "application/atom+xml, application/xml;q=0.9, */*;q=0.8",
+    }
+    try:
+        st, raw, _ = http_request(feed_url, headers=headers, timeout=20)
+        if st != 200 or not raw:
+            log.warning("Reddit RSS HTTP %s for %s", st, feed_url)
+            return ""
+        root = ET.fromstring(raw)
+        ns = {"a": "http://www.w3.org/2005/Atom"}
+        entries = root.findall("a:entry", ns)[: max(1, int(limit))]
+        if not entries:
+            return ""
+        out = [f"Reddit feed: {feed_url}"]
+        for idx, entry in enumerate(entries, 1):
+            title = (entry.findtext("a:title", default="", namespaces=ns) or "").strip()
+            link_el = entry.find("a:link", ns)
+            link = link_el.get("href", "") if link_el is not None else ""
+            updated = (entry.findtext("a:updated", default="", namespaces=ns) or "")[:16]
+            author_el = entry.find("a:author/a:name", ns)
+            author = (author_el.text or "").strip() if author_el is not None else ""
+            body = entry.findtext("a:content", default="", namespaces=ns) or ""
+            body = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", body))).strip()[:260]
+            out.append(f"{idx}. {title}\n   {link}\n   {author} | {updated}\n   {body}")
+        return "\n".join(out)
+    except Exception as exc:
+        log.warning("Reddit RSS failed for %s: %s", feed_url, redact_secrets(str(exc))[:160])
+        return ""
+
+
 def fetch_web_clean(url: str, raw_mode: bool = False) -> str:
     url = url.strip()
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
+    if _is_reddit_url(url):
+        # Reddit blocks datacenter IPs on normal pages; its Atom feeds still answer.
+        rss = _reddit_rss_text(url)
+        if rss:
+            return rss if raw_mode else wrap_untrusted(url, rss)
+        captured = cloud_browse(url)
+        if captured and str(captured.get("text", "")).strip():
+            body = rtk_filter(str(captured.get("text", "")), 4000)
+            header = f"[Cloud browser] {captured.get('title') or url}"
+            text = f"{header}\n{body}"
+            return text if raw_mode else wrap_untrusted(url, text)
+        log.warning("Reddit RSS and cloud browser both failed for %s, trying text proxies", url)
     text = ""
     try:
         st, raw, _ = http_request(f"https://r.jina.ai/{url}", timeout=25)
@@ -1226,6 +1309,15 @@ def fetch_web_via_cloud(url: str) -> str:
 def fetch_reddit(query_or_url: str, limit: int = 6) -> str:
     q = query_or_url.strip()
     try:
+        if q.startswith("http"):
+            rss = _reddit_rss_text(q, limit=12)
+            if rss:
+                return wrap_untrusted(q, rss)
+        elif re.fullmatch(r"(?:/?r/)?[A-Za-z0-9_]{2,30}", q):
+            sub = q[2:] if q.lower().startswith("r/") else q
+            rss = _reddit_rss_text(f"https://www.reddit.com/r/{sub}/hot/.rss", limit=max(3, int(limit)))
+            if rss:
+                return wrap_untrusted(f"reddit:r/{sub}", rss)
         if q.startswith("http"):
             clean = q.split("?")[0].rstrip("/")
             json_url = clean.replace("www.reddit.com", "old.reddit.com") + ".json?limit=12"
@@ -4799,6 +4891,23 @@ def llm_self_check() -> None:
             log.warning("LLM self-check FAILED: %s", res.get("errors"))
     except Exception as exc:
         log.warning("LLM self-check error: %s", redact_secrets(str(exc)))
+    # Web reachability probe so DDG / Reddit health is visible from the Render egress too.
+    try:
+        probe_ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+        st_ddg, raw_ddg, _ = http_request(
+            "https://html.duckduckgo.com/html/?q=india+news",
+            headers={"User-Agent": probe_ua},
+            timeout=15,
+        )
+        hits = len(re.findall(r"result__a", (raw_ddg or b"").decode("utf-8", errors="replace")))
+        log.info("Web self-check: DuckDuckGo html HTTP %s, %s results", st_ddg, hits)
+    except Exception as exc:
+        log.warning("Web self-check DDG error: %s", redact_secrets(str(exc))[:160])
+    try:
+        feed = _reddit_rss_text("https://www.reddit.com/r/india/", limit=1)
+        log.info("Web self-check: Reddit RSS %s", "OK" if feed else "unavailable from this egress")
+    except Exception as exc:
+        log.warning("Web self-check Reddit error: %s", redact_secrets(str(exc))[:160])
 
 
 def main() -> None:
