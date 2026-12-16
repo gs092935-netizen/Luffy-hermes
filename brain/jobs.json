@@ -1,4 +1,15 @@
 {
+  "c9805": {
+    "id": "c9805",
+    "chat_id": "7802477160",
+    "mode": "uncensored2",
+    "profile": "default",
+    "prompt": "Tu actual links ya sites dena mujhe",
+    "status": "RUNNING",
+    "activity": "Thinking",
+    "started_at": "2026-12-16 09:07 IST",
+    "started_ts": 1797392237.2737331
+  },
   "dfc38": {
     "id": "dfc38",
     "chat_id": "7802477160",
@@ -282,17 +293,5 @@
     "started_at": "2026-12-16 03:17 IST",
     "started_ts": 1797371242.7493725,
     "finished_at": "2026-12-16 03:17 IST"
-  },
-  "a6a7c": {
-    "id": "a6a7c",
-    "chat_id": "7802477160",
-    "mode": "censored",
-    "profile": "default",
-    "prompt": "Ab dekh ab dekhle mere master tracker",
-    "status": "DONE",
-    "activity": "Running Composio app action -> Running Composio app action -> Running Composio app action -> Running Composio app action",
-    "started_at": "2026-12-16 03:04 IST",
-    "started_ts": 1797370479.732116,
-    "finished_at": "2026-12-16 03:05 IST"
   }
 }
