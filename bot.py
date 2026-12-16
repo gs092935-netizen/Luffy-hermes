@@ -1861,11 +1861,17 @@ def _endpoint_alive(base_url: str, api_key: str = "", timeout: float = 6.0) -> b
         return False
 
 
+# Models Groq rejected with model_not_found are skipped for the rest of the process.
+GROQ_DEAD_MODELS: set = set()
+
+
 def groq_model_chain() -> List[str]:
-    """Groq models in order: the cloud default first, then any GROQ_MODEL override."""
-    chain = ["llama-3.3-70b-versatile"]
-    if GROQ_MODEL and GROQ_MODEL not in chain:
-        chain.append(GROQ_MODEL)
+    """Groq models in order: GROQ_MODEL (the model this key can actually reach) first,
+    then llama-3.3-70b-versatile as an alternative. Rejected models are skipped."""
+    chain: List[str] = []
+    for candidate in (GROQ_MODEL, "llama-3.3-70b-versatile"):
+        if candidate and candidate not in chain and candidate not in GROQ_DEAD_MODELS:
+            chain.append(candidate)
     return chain
 
 
@@ -1945,6 +1951,9 @@ def call_llm(
             raise LlmProviderError(f"{label}: {type(exc).__name__}: {redact_secrets(str(exc))[:160]}")
         if not res.get("content") and not res.get("tool_calls") and tools:
             res = _post(base_url, api_key or "ollama", model, use_tools=False, m_tokens=max_tokens)
+        if not res.get("content") and not res.get("tool_calls") and max_tokens < 2048:
+            # Reasoning models spend the budget on reasoning; give them room once.
+            res = _post(base_url, api_key or "ollama", model, use_tools=False, m_tokens=2048)
         if not res.get("content") and not res.get("tool_calls"):
             raise LlmProviderError(f"{label}: empty content and no tool_calls")
         res["provider"] = label
@@ -1975,8 +1984,12 @@ def call_llm(
                 try:
                     return _try_provider(GROQ_BASE_URL, GROQ_API_KEY, gmodel, f"groq:{gmodel}")
                 except Exception as exc:
-                    errors.append(f"groq:{gmodel}: {redact_secrets(str(exc))[:200]}")
-                    log.warning("Groq %s failed, next provider: %s", gmodel, redact_secrets(str(exc))[:200])
+                    detail = redact_secrets(str(exc))[:200]
+                    errors.append(f"groq:{gmodel}: {detail}")
+                    if "model_not_found" in detail or ("404" in detail and "model" in detail.lower()):
+                        GROQ_DEAD_MODELS.add(gmodel)
+                        log.warning("Groq model %s not available on this key, skipping it from now on", gmodel)
+                    log.warning("Groq %s failed, next provider: %s", gmodel, detail)
         # 2) NVIDIA cloud.
         if NVIDIA_API_KEY:
             try:
@@ -4779,7 +4792,7 @@ def poll_telegram() -> None:
 def llm_self_check() -> None:
     """One real completion at boot so the live routing is provable from the logs alone."""
     try:
-        res = call_llm([{"role": "user", "content": "Reply with exactly: OK"}], mode="censored", tools=None, max_tokens=16)
+        res = call_llm([{"role": "user", "content": "Reply with exactly: OK"}], mode="censored", tools=None, max_tokens=256)
         if res.get("content"):
             log.info("LLM self-check OK via %s (fallback_used=%s)", res.get("provider"), res.get("fallback_used"))
         else:
