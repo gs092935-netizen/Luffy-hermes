@@ -3538,128 +3538,87 @@ def render_dashboard_html() -> str:
 </body></html>"""
 
 
+def render_app_manifest(key_param: str = "") -> str:
+    start_url = "/app" + (f"?key={urllib.parse.quote(key_param)}" if key_param else "")
+    return json.dumps({
+        "name": "Luffy Hermes — Personal AI Operator",
+        "short_name": "Luffy Hermes",
+        "description": "Mobile control deck for the Luffy Hermes AI operator.",
+        "start_url": start_url,
+        "scope": "/",
+        "display": "standalone",
+        "background_color": "#07111f",
+        "theme_color": "#07111f",
+        "orientation": "portrait",
+        "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}],
+    }, ensure_ascii=False)
+
+
+def render_app_service_worker() -> str:
+    return '''const CACHE = 'luffy-hermes-v1';
+self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(c => c.addAll(['/icon.svg']))));
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET' || event.request.url.includes('/api/')) return;
+  event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+});'''
+
+
+def app_snapshot() -> Dict[str, Any]:
+    with STATE_LOCK:
+        jobs = sorted(ACTIVE_JOBS.values(), key=lambda x: x.get("started_ts", 0), reverse=True)[:20]
+        job_rows = [{k: j.get(k, "") for k in ("id", "status", "prompt", "activity", "started_at", "finished_at")} for j in jobs]
+    return {
+        "ok": True,
+        "version": VERSION,
+        "uptime": format_uptime(),
+        "time": now_ist_str(),
+        "integrations": {
+            "nvidia": bool(NVIDIA_API_KEY), "groq": bool(GROQ_API_KEY),
+            "daytona": bool(DAYTONA.enabled), "composio": bool(COMPOSIO.enabled),
+            "mem0": bool(MEM0.enabled), "github_brain": bool(BRAIN.enabled),
+        },
+        "jobs": job_rows,
+        "running_jobs": sum(1 for j in job_rows if j.get("status") == "RUNNING"),
+        "vault": {"raw": len(BRAIN.list_dir("brain/vault/raw")), "wiki": len(BRAIN.list_dir("brain/vault/wiki")),
+                  "daily": len(BRAIN.list_dir("brain/vault/daily")), "projects": len(BRAIN.list_dir("brain/vault/projects"))},
+        "skills": BRAIN.list_dir("brain/skills")[:40],
+    }
+
+
 def render_mobile_app_html(key_param: str = "") -> str:
-    safe_key = html.escape(key_param or DASHBOARD_KEY)
     key_q = f"?key={urllib.parse.quote(key_param or DASHBOARD_KEY)}" if (key_param or DASHBOARD_KEY) else ""
-    return f"""<!DOCTYPE html>
+    return rf'''<!DOCTYPE html>
 <html lang="en"><head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#0d1117">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<title>Luffy — Personal AI Agent</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#07111f"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest{key_q}"><link rel="icon" href="/icon.svg">
+<title>Luffy Hermes</title>
 <style>
-  *{{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}}
-  body{{margin:0;background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:hidden;}}
-  header{{padding:12px 16px;background:#161b22;border-bottom:1px solid #30363d;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}}
-  .brand{{display:flex;align-items:center;gap:10px;}}
-  .dot{{width:10px;height:10px;border-radius:50%;background:#3fb950;box-shadow:0 0 8px #3fb950;}}
-  .title{{font-weight:700;font-size:1rem;}}
-  .ver{{font-size:0.72rem;color:#8b949e;}}
-  .tabs{{display:flex;background:#161b22;border-top:1px solid #30363d;flex-shrink:0;}}
-  .tab{{flex:1;padding:10px 6px;text-align:center;font-size:0.8rem;color:#8b949e;border:0;background:none;cursor:pointer;font-weight:600;}}
-  .tab.active{{color:#58a6ff;border-top:2px solid #58a6ff;}}
-  .pane{{flex:1;display:none;flex-direction:column;overflow:hidden;}}
-  .pane.active{{display:flex;}}
-  #chat-log{{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;}}
-  .msg{{max-width:86%;padding:10px 13px;border-radius:14px;font-size:0.92rem;line-height:1.45;white-space:pre-wrap;word-wrap:break-word;}}
-  .msg.user{{align-self:flex-end;background:#1f6feb;color:#fff;border-bottom-right-radius:4px;}}
-  .msg.bot{{align-self:flex-start;background:#161b22;border:1px solid #30363d;color:#e6edf3;border-bottom-left-radius:4px;}}
-  .msg a{{color:#79c0ff;text-decoration:underline;}}
-  .chips{{display:flex;gap:6px;padding:6px 12px;overflow-x:auto;flex-shrink:0;background:#0d1117;}}
-  .chip{{white-space:nowrap;background:#21262d;color:#c9d1d9;border:1px solid #30363d;border-radius:99px;padding:6px 11px;font-size:0.76rem;cursor:pointer;}}
-  .composer{{display:flex;gap:8px;padding:10px 12px;background:#161b22;border-top:1px solid #30363d;flex-shrink:0;}}
-  #inp{{flex:1;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:20px;padding:10px 14px;font-size:0.93rem;outline:none;}}
-  #send{{background:#238636;color:#fff;border:0;border-radius:20px;padding:0 18px;font-weight:700;font-size:0.9rem;cursor:pointer;}}
-  #send:disabled{{opacity:0.5;}}
-  iframe.dash{{flex:1;border:0;width:100%;height:100%;background:#0d1117;}}
-</style></head><body>
-<header>
-  <div class="brand"><div class="dot"></div><div><div class="title">Luffy Agent</div><div class="ver">{html.escape(VERSION)}</div></div></div>
-  <button class="chip" onclick="sendQuick('/status')">Status</button>
-</header>
-
-<div id="pane-chat" class="pane active">
-  <div id="chat-log">
-    <div class="msg bot">Hey Vikram! Luffy live hai. Koi bhi kaam bolo — research, Gmail, Sheets, Daytona code, teams, ya daily automation.</div>
-  </div>
-  <div class="chips">
-    <button class="chip" onclick="sendQuick('/connect gmail')">Connect Gmail</button>
-    <button class="chip" onclick="sendQuick('Meri automations dikha')">Automations</button>
-    <button class="chip" onclick="sendQuick('Meri teams dikha')">Teams</button>
-    <button class="chip" onclick="sendQuick('/jobs')">Jobs</button>
-    <button class="chip" onclick="sendQuick('/censored')">Censored</button>
-    <button class="chip" onclick="sendQuick('/uncensored2')">Uncensored 2</button>
-  </div>
-  <form class="composer" onsubmit="event.preventDefault(); sendMsg();">
-    <input id="inp" type="text" placeholder="Luffy ko bolo..." autocomplete="off">
-    <button id="send" type="submit">Send</button>
-  </form>
-</div>
-
-<div id="pane-dash" class="pane">
-  <iframe class="dash" src="/dashboard{key_q}"></iframe>
-</div>
-
-<div class="tabs">
-  <button id="tab-chat" class="tab active" onclick="switchTab('chat')">Chat</button>
-  <button id="tab-dash" class="tab" onclick="switchTab('dash')">Mission Control</button>
-</div>
-
+:root{{--bg:#07111f;--panel:#0d1b2e;--panel2:#12243b;--line:#1f3550;--text:#ecf4ff;--muted:#8ea4be;--blue:#57a6ff;--green:#3ddc97;--orange:#ffb86b;--red:#ff7180;}}
+*{{box-sizing:border-box;-webkit-tap-highlight-color:transparent}} body{{margin:0;background:radial-gradient(1200px 500px at 50% -20%,#17345b 0%,var(--bg) 58%);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;height:100dvh;overflow:hidden}} button,input{{font:inherit}} button{{cursor:pointer}}
+.app{{height:100%;max-width:760px;margin:auto;display:flex;flex-direction:column}} header{{padding:16px 18px 12px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(142,164,190,.16);background:rgba(7,17,31,.72);backdrop-filter:blur(16px)}} .brand{{display:flex;gap:11px;align-items:center}} .logo{{width:38px;height:38px;border-radius:13px;background:linear-gradient(145deg,#5ab1ff,#3667ff);display:grid;place-items:center;font-weight:900;font-size:18px;box-shadow:0 8px 26px #2e72ff44}} .title{{font-size:1.02rem;font-weight:800;letter-spacing:-.02em}} .sub{{font-size:.72rem;color:var(--muted);margin-top:2px}} .status{{display:flex;align-items:center;gap:7px;color:var(--green);font-size:.74rem;font-weight:700}} .pulse{{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 5px #3ddc9720}}
+main{{flex:1;min-height:0;display:flex;flex-direction:column}} .pane{{display:none;height:100%;flex-direction:column;min-height:0}} .pane.active{{display:flex}} #chat-log{{flex:1;overflow:auto;padding:20px 16px 12px;display:flex;flex-direction:column;gap:11px}} .msg{{max-width:88%;padding:11px 14px;border-radius:16px;font-size:.92rem;line-height:1.5;white-space:pre-wrap;word-break:break-word;box-shadow:0 4px 14px #00000018}} .msg.bot{{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:5px}} .msg.user{{align-self:flex-end;background:linear-gradient(135deg,#2563eb,#438cf5);border-bottom-right-radius:5px}} .msg a{{color:#b9dcff}} .quick{{display:flex;gap:7px;padding:5px 14px 10px;overflow:auto;flex-shrink:0}} .chip{{white-space:nowrap;border:1px solid var(--line);background:var(--panel2);color:#bed0e5;padding:8px 11px;border-radius:999px;font-size:.74rem}} .composer{{display:flex;gap:8px;padding:11px 13px calc(11px + env(safe-area-inset-bottom));background:rgba(13,27,46,.94);border-top:1px solid var(--line)}} #inp{{min-width:0;flex:1;border:1px solid var(--line);background:#07111f;color:var(--text);border-radius:22px;padding:11px 14px;outline:none}} #inp:focus{{border-color:var(--blue);box-shadow:0 0 0 3px #57a6ff1c}} #send{{border:0;border-radius:22px;padding:0 17px;background:var(--blue);color:#061426;font-weight:800}} #send:disabled{{opacity:.5}}
+#ops{{overflow:auto;padding:18px 14px 26px}} .section-title{{display:flex;justify-content:space-between;align-items:end;margin:3px 2px 10px}} .section-title h2{{font-size:.92rem;margin:0}} .section-title span{{font-size:.72rem;color:var(--muted)}} .cards{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:20px}} .card{{background:linear-gradient(145deg,var(--panel),#0b1728);border:1px solid var(--line);border-radius:15px;padding:13px}} .metric{{font-size:1.35rem;font-weight:800;margin-top:5px}} .label{{font-size:.71rem;color:var(--muted)}} .green{{color:var(--green)}} .blue{{color:var(--blue)}} .orange{{color:var(--orange)}} .job{{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:12px;margin:8px 0}} .job-head{{display:flex;justify-content:space-between;gap:8px;font-size:.78rem;font-weight:750}} .job-desc{{color:var(--muted);font-size:.75rem;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}} .badge{{font-size:.65rem;border-radius:999px;padding:4px 7px;background:#1d334d;color:var(--muted)}} .badge.RUNNING{{background:#124d3a;color:var(--green)}} .badge.ERROR{{background:#4b1d2a;color:var(--red)}}
+#brain{{overflow:auto;padding:18px 14px 26px}} .skill-list{{display:flex;flex-wrap:wrap;gap:7px}} .skill{{font-size:.72rem;color:#c6d8ed;background:var(--panel2);border:1px solid var(--line);padding:7px 9px;border-radius:9px}} .refresh{{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:7px 10px;border-radius:9px;font-size:.72rem}}
+nav{{display:flex;background:rgba(13,27,46,.96);border-top:1px solid var(--line);padding:7px 8px calc(7px + env(safe-area-inset-bottom));flex-shrink:0}} nav button{{flex:1;border:0;background:none;color:var(--muted);padding:7px 4px;font-size:.7rem;font-weight:700}} nav button.active{{color:var(--blue)}} nav .ico{{display:block;font-size:1.15rem;margin-bottom:2px}}
+</style></head><body><div class="app">
+<header><div class="brand"><div class="logo">H</div><div><div class="title">Luffy Hermes</div><div class="sub">Personal AI operator · {html.escape(VERSION.split('(')[0].strip())}</div></div></div><div class="status"><i class="pulse"></i>LIVE</div></header>
+<main><section id="chat" class="pane active"><div id="chat-log"><div class="msg bot">Hey Vikram — Hermes live hai. Research, Gmail, Sheets, coding, automations ya koi bhi task bhej.</div></div><div class="quick"><button class="chip" onclick="quick('/status')">Status</button><button class="chip" onclick="quick('Meri jobs dikha')">Jobs</button><button class="chip" onclick="quick('Meri automations dikha')">Automations</button><button class="chip" onclick="quick('/connect gmail')">Connect Gmail</button></div><form class="composer" onsubmit="event.preventDefault();sendMsg()"><input id="inp" placeholder="Hermes ko bolo..." autocomplete="off"><button id="send">Send</button></form></section>
+<section id="ops" class="pane"><div class="section-title"><h2>Mission control</h2><button class="refresh" onclick="loadSnapshot()">Refresh</button></div><div class="cards"><div class="card"><div class="label">RUNNING JOBS</div><div id="running" class="metric blue">—</div></div><div class="card"><div class="label">UPTIME</div><div id="uptime" class="metric">—</div></div><div class="card"><div class="label">INTEGRATIONS</div><div id="integrations" class="metric green">—</div></div><div class="card"><div class="label">VAULT NOTES</div><div id="vault" class="metric orange">—</div></div></div><div class="section-title"><h2>Recent jobs</h2><span id="updated">Loading…</span></div><div id="jobs"></div></section>
+<section id="brain" class="pane"><div class="section-title"><h2>Brain & skills</h2><button class="refresh" onclick="loadSnapshot()">Refresh</button></div><div class="card" style="margin-bottom:16px"><div class="label">GITHUB-BACKED SECOND BRAIN</div><div style="margin-top:7px;color:#c8d8ea;font-size:.83rem;line-height:1.45">Memory, vault, skills aur job state Hermes ke persistent brain se synced hain.</div></div><div class="section-title"><h2>Installed skills</h2><span id="skill-count"></span></div><div id="skills" class="skill-list"></div></section></main>
+<nav><button id="n-chat" class="active" onclick="tab('chat')"><span class="ico">⌂</span>Chat</button><button id="n-ops" onclick="tab('ops');loadSnapshot()"><span class="ico">◈</span>Ops</button><button id="n-brain" onclick="tab('brain');loadSnapshot()"><span class="ico">✦</span>Brain</button></nav></div>
 <script>
-const KEY = {json.dumps(key_param or DASHBOARD_KEY)};
-const logEl = document.getElementById('chat-log');
-const inpEl = document.getElementById('inp');
-const btnEl = document.getElementById('send');
-
-function switchTab(name) {{
-  document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  document.getElementById('pane-' + name).classList.add('active');
-  document.getElementById('tab-' + name).classList.add('active');
-}}
-
-function linkify(txt) {{
-  const esc = txt.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  return esc.replace(/(https?:\\/\\/[^\\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
-}}
-
-function addMsg(role, text) {{
-  const d = document.createElement('div');
-  d.className = 'msg ' + role;
-  d.innerHTML = linkify(text);
-  logEl.appendChild(d);
-  logEl.scrollTop = logEl.scrollHeight;
-  return d;
-}}
-
-function sendQuick(t) {{ inpEl.value = t; sendMsg(); }}
-
-async function sendMsg() {{
-  const text = inpEl.value.trim();
-  if (!text || btnEl.disabled) return;
-  inpEl.value = '';
-  addMsg('user', text);
-  const thinking = addMsg('bot', 'Thinking...');
-  btnEl.disabled = true;
-  try {{
-    const r = await fetch('/api/chat?key=' + encodeURIComponent(KEY), {{
-      method: 'POST',
-      headers: {{'Content-Type': 'application/json'}},
-      body: JSON.stringify({{message: text}})
-    }});
-    const data = await r.json();
-    thinking.innerHTML = linkify(data.reply || data.error || '(empty reply)');
-  }} catch (e) {{
-    thinking.textContent = 'Network error: ' + e;
-  }} finally {{
-    btnEl.disabled = false;
-    logEl.scrollTop = logEl.scrollHeight;
-  }}
-}}
-</script>
-</body></html>"""
-
+const KEY={json.dumps(key_param or DASHBOARD_KEY)}; const q=KEY?'?key='+encodeURIComponent(KEY):''; const logEl=document.getElementById('chat-log'), inp=document.getElementById('inp'), send=document.getElementById('send');
+function tab(name){{document.querySelectorAll('.pane').forEach(x=>x.classList.remove('active'));document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));document.getElementById(name).classList.add('active');document.getElementById('n-'+name).classList.add('active')}}
+function linkify(t){{const e=String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');return e.replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>')}}
+function add(role,text){{const d=document.createElement('div');d.className='msg '+role;d.innerHTML=linkify(text);logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;return d}}
+function quick(t){{inp.value=t;sendMsg()}}
+async function sendMsg(){{const text=inp.value.trim();if(!text||send.disabled)return;inp.value='';add('user',text);const wait=add('bot','Thinking…');send.disabled=true;try{{const r=await fetch('/api/chat'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{message:text}})}});const d=await r.json();wait.innerHTML=linkify(d.reply||d.error||'No reply')}}catch(e){{wait.textContent='Network error: '+e}}finally{{send.disabled=false;inp.focus()}}}}
+function esc(t){{return String(t||'').replace(/[&<>"']/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]))}}
+async function loadSnapshot(){{try{{const r=await fetch('/api/snapshot'+q);const d=await r.json();document.getElementById('running').textContent=d.running_jobs;document.getElementById('uptime').textContent=d.uptime;document.getElementById('integrations').textContent=Object.values(d.integrations||{{}}).filter(Boolean).length+'/'+Object.keys(d.integrations||{{}}).length;document.getElementById('vault').textContent=Object.values(d.vault||{{}}).reduce((a,b)=>a+b,0);document.getElementById('updated').textContent=d.time;document.getElementById('jobs').innerHTML=(d.jobs||[]).map(j=>`<div class="job"><div class="job-head"><span>${{esc(j.prompt||j.id||'Job')}}</span><span class="badge ${{esc(j.status)}}">${{esc(j.status)}}</span></div><div class="job-desc">${{esc(j.activity||j.finished_at||'Waiting for activity')}}</div></div>`).join('')||'<div class="card"><span class="label">No jobs yet.</span></div>';document.getElementById('skills').innerHTML=(d.skills||[]).map(x=>`<span class="skill">${{esc(x.replace(/\.md$/,''))}}</span>`).join('');document.getElementById('skill-count').textContent=(d.skills||[]).length+' loaded'}}catch(e){{document.getElementById('updated').textContent='Offline'}}}}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js'+q).catch(()=>{{}}); loadSnapshot(); setInterval(loadSnapshot,15000);
+</script></body></html>'''
 
 class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
@@ -3677,6 +3636,44 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.end_headers()
             self.wfile.write(f"OK - Luffy {VERSION} (uptime {format_uptime()})".encode("utf-8"))
+            return
+
+        if parsed.path == "/manifest.webmanifest":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/manifest+json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            provided_key = (qs.get("key") or [""])[0] or self.headers.get("X-Luffy-Key", "")
+            self.wfile.write(render_app_manifest(provided_key).encode("utf-8"))
+            return
+
+        if parsed.path == "/sw.js":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(render_app_service_worker().encode("utf-8"))
+            return
+
+        if parsed.path == "/icon.svg":
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5ab1ff"/><stop offset="1" stop-color="#3667ff"/></linearGradient></defs><rect width="128" height="128" rx="32" fill="#07111f"/><rect x="16" y="16" width="96" height="96" rx="27" fill="url(#g)"/><text x="64" y="83" text-anchor="middle" font-family="Arial,sans-serif" font-size="62" font-weight="800" fill="#061426">H</text></svg>')
+            return
+
+        if parsed.path == "/api/snapshot":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(app_snapshot(), ensure_ascii=False).encode("utf-8"))
             return
 
         if parsed.path == "/app":
