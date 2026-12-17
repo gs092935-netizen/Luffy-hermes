@@ -496,6 +496,31 @@ def composio_post(path, payload):
         return None, f"{type(exc).__name__}: {exc}"
 
 
+def READ_ATTEMPTS(tab):
+    """The Sheets read action is the one slug this account answers; try in order."""
+    return [
+        ("GOOGLESHEETS_BATCH_GET", {"spreadsheet_id": SPREADSHEET_ID, "ranges": [f"{tab}!A1:F2000"]}),
+        ("GOOGLESHEETS_GET_BATCH_VALUES", {"spreadsheet_id": SPREADSHEET_ID, "ranges": [f"{tab}!A1:F2000"]}),
+        ("GOOGLESHEETS_VALUES_GET", {"spreadsheet_id": SPREADSHEET_ID, "range": f"{tab}!A1:F2000"}),
+    ]
+
+
+def _values_from(data):
+    """Composio wraps the Sheets payload differently per action; find the rows."""
+    blob = data.get("data") if isinstance(data, dict) else {}
+    if isinstance(blob, dict):
+        if isinstance(blob.get("valueRanges"), list) and blob["valueRanges"]:
+            return blob["valueRanges"][0].get("values") or []
+        if isinstance(blob.get("values"), list):
+            return blob["values"]
+        resp = blob.get("response_data") or {}
+        if isinstance(resp, dict) and isinstance(resp.get("values"), list):
+            return resp["values"]
+    if isinstance(blob, list):
+        return blob
+    return []
+
+
 def fetch_master_tracker_data():
     """Read the three tracker tabs so a lead is never added twice."""
     existing = {EMAIL_TRACKER_TAB: set(), APP_FORMS_TAB: set(), SALES_PIPELINE_TAB: set()}
@@ -503,17 +528,16 @@ def fetch_master_tracker_data():
         step("tracker_read", "skipped", "COMPOSIO_API_KEY missing — dedupe against this run only")
         return existing
     for tab in existing:
-        data, err = composio_post(
-            "/tools/execute/GOOGLESHEETS_VALUES_GET",
-            {
-                "user_id": "default",
-                "arguments": {"spreadsheet_id": SPREADSHEET_ID, "range": f"{tab}!A1:F2000"},
-            },
-        )
-        if err or not isinstance(data, dict):
+        data, err, used = {}, "", ""
+        for slug, args in READ_ATTEMPTS(tab):
+            data, err = composio_post("/tools/execute/" + slug, {"user_id": "default", "arguments": args})
+            if not err and isinstance(data, dict):
+                used = slug
+                break
+        if not used:
             step(f"tracker_read:{tab}", "failed", err or "no data")
             continue
-        values = (((data.get("data") or {}).get("values")) or [])
+        values = _values_from(data)
         for row in values:
             for cell in row or []:
                 if isinstance(cell, str) and "@" in cell:
