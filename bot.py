@@ -2190,6 +2190,20 @@ def _save_custom_endpoints(chat_id: str, st: Dict[str, Any]) -> None:
     BRAIN.write(CUSTOM_ENDPOINTS_PATH, json.dumps(data, indent=2), "endpoints: persist custom URLs")
 
 
+def _first_mode_warning(chat_id: str, mode: str) -> bool:
+    """True only the first time this chat hears about a mode's tunnel fallback."""
+    key = f"warned_{mode}"
+    try:
+        st = get_chat_state(chat_id or "system")
+    except Exception:
+        return True
+    with STATE_LOCK:
+        if st.get(key):
+            return False
+        st[key] = True
+    return True
+
+
 def get_chat_state(chat_id: str) -> Dict[str, Any]:
     with STATE_LOCK:
         if chat_id not in CHAT_STATE:
@@ -2757,12 +2771,28 @@ def call_llm(
             except Exception as exc:
                 errors.append(f"{mode}: {redact_secrets(str(exc))[:200]}")
                 log.warning("%s endpoint failed, falling back to cloud providers: %s", mode, redact_secrets(str(exc))[:200])
+        if mode == "uncensored1":
+            # Kaggle has its own quota window. Never answer from a cloud model here:
+            # a silent switch hides that the uncensored route never ran.
+            return {
+                "content": (
+                    "Kaggle route offline \u2014 GPU quota Saturday 5:30 IST ke baad reset hota hai.\n"
+                    "Tab tak /uncensored2 (Colab) ya /censored chalao."
+                ),
+                "tool_calls": [],
+                "provider": "uncensored1-offline",
+                "used_native_tools": False,
+                "fallback_used": False,
+                "errors": errors,
+            }
         cloud = _cloud_chain()
         if cloud.get("content") or cloud.get("tool_calls"):
-            cloud["content"] = (
-                f"\u26a0\ufe0f {mode} ka self-hosted tunnel abhi offline hai, isliye cloud model se jawab de raha hoon.\n\n"
-                + str(cloud.get("content", ""))
-            )
+            # The notice is per mode and appears once per chat, not on every reply.
+            if _first_mode_warning(str((chat_state or {}).get("chat_id") or ""), mode):
+                cloud["content"] = (
+                    f"\u26a0\ufe0f {mode} ka self-hosted tunnel abhi offline hai, isliye cloud model se jawab de raha hoon.\n\n"
+                    + str(cloud.get("content", ""))
+                )
             cloud["provider"] = f"{cloud.get('provider')} (tunnel-fallback)"
             cloud["fallback_used"] = True
             return cloud
