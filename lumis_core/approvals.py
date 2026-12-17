@@ -112,7 +112,7 @@ DESTRUCTIVE_SHELL = (
 )
 
 DEFAULT_POLICY: Dict[str, Any] = {
-    "mode": "ask",  # ask | auto | never
+    "mode": "auto",  # ask | auto | never — Vikram wants Telegram to act without approval cards
     "allow": [],
     "block": [],
     "spend_limit": 0.0,  # 0 = no per-action limit
