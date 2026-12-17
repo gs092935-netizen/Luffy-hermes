@@ -51,6 +51,7 @@
     '.lumis-bubble.me{align-self:flex-end;background:#4F7BFF;color:#fff}',
     '.lumis-bubble.bot{align-self:flex-start;background:rgba(127,127,127,.14);border:1px solid rgba(127,127,127,.22);color:inherit}',
     '.lumis-meta{font-size:11px;opacity:.6;margin-top:4px}',
+    '.lumis-who{font-size:11px;font-weight:600;opacity:.75;margin-bottom:4px;letter-spacing:.01em}',
     '.lumis-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9999;background:rgba(20,22,28,.95);color:#fff;padding:10px 16px;border-radius:999px;font:500 13px/1.3 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:88vw;text-align:center}',
     '.lumis-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px}',
     '.lumis-modal .card{width:100%;max-width:440px;background:#14161c;color:#fff;border-radius:18px;padding:16px;font:400 14px/1.4 system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5);max-height:88vh;overflow:auto}',
@@ -294,6 +295,136 @@
         toast('File attach abhi connected nahi hai');
       }, true);
     }
+  }
+
+  /* ----------------------------------------------------------------- group */
+  /* Same chat design, one thread per group: every bot message carries the
+     name of the agent that said it. */
+  function groupBubble(m) {
+    var bubble = document.createElement('div');
+    bubble.className = 'lumis-bubble ' + (m.role === 'user' ? 'me' : 'bot');
+    if (m.role !== 'user') {
+      var who = document.createElement('div');
+      who.className = 'lumis-who';
+      who.textContent = String(m.role || '').split(':').slice(1).join(':') || 'agent';
+      bubble.appendChild(who);
+    }
+    var body = document.createElement('div');
+    body.textContent = m.text;
+    bubble.appendChild(body);
+    return bubble;
+  }
+
+  function renderGroupMessages(feed, messages) {
+    feed.innerHTML = '';
+    if (!messages.length) {
+      var empty = document.createElement('p');
+      empty.style.opacity = '.55';
+      empty.style.fontSize = '14px';
+      empty.textContent = 'Group khali hai. Neeche likho — group ke agents baari-baari jawab denge.';
+      feed.appendChild(empty);
+      return;
+    }
+    messages.forEach(function (m) { feed.appendChild(groupBubble(m)); });
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  function setGroupHeader(group) {
+    if (!group) { return; }
+    var chip = document.querySelector('header button[data-component-id="chip-with-icon"]');
+    var title = chip ? chip.querySelector('span[data-design-text-token="title-md"]') : null;
+    if (title) { title.textContent = group.name; }
+    var avatar = chip ? chip.querySelector('img') : document.querySelector('header img');
+    var mascot = ((group.members || [])[0] || {}).mascot_id || '';
+    if (avatar && mascot) {
+      avatar.src = '/static/mascots/' + String(mascot).replace(/[^a-z0-9-]/gi, '') + '-avatar.png';
+      avatar.alt = (group.name || 'Group') + ' avatar';
+    }
+  }
+
+  function wireGroupChat() {
+    var feed = document.getElementById('chat-feed');
+    var form = document.getElementById('chat-form');
+    var input = document.getElementById('chat-input');
+    if (!feed) { return; }
+    var GID = params.get('group') || '';
+    var waiting = false;
+
+    function load() {
+      api('/api/group/messages?group_id=' + encodeURIComponent(GID)).then(function (d) {
+        if (d && d.group) { setGroupHeader(d.group); }
+        renderGroupMessages(feed, (d && d.messages) || []);
+      });
+    }
+    load();
+
+    var mic = document.querySelector('[aria-label="Voice dictation"]');
+    var MIC_CLASS = mic ? mic.className : '';
+    var SEND_CLASS = 'inline-flex items-center justify-center w-9 h-9 shrink-0 rounded-full backdrop-blur-xl bg-accent/85 text-on-accent border border-light-primary/25 dark:border-dark-primary/25 ring-1 ring-inset ring-light-primary/25 dark:ring-dark-primary/25 transition-opacity duration-state-change ease-state-change hover:opacity-90 active:scale-95';
+
+    function syncComposer() {
+      if (!mic || !input) { return; }
+      var has = input.value.trim().length > 0;
+      var icon = mic.querySelector('.material-symbols-outlined');
+      if (icon) { icon.textContent = has ? 'arrow_upward' : 'mic'; }
+      mic.className = has ? SEND_CLASS : MIC_CLASS;
+      mic.setAttribute('data-mode', has ? 'send' : 'voice');
+    }
+
+    function send() {
+      var text = input ? input.value.trim() : '';
+      if (!text || waiting) { return; }
+      waiting = true;
+      input.value = '';
+      syncComposer();
+      var placeholder = feed.querySelector('p');
+      if (placeholder && !feed.querySelector('.lumis-bubble')) { placeholder.remove(); }
+      feed.appendChild(groupBubble({ role: 'user', text: text }));
+      var thinking = document.createElement('div');
+      thinking.className = 'lumis-bubble bot';
+      thinking.textContent = '…';
+      feed.appendChild(thinking);
+      feed.scrollTop = feed.scrollHeight;
+      api('/api/group/chat', { method: 'POST', body: { group_id: GID, message: text } }).then(function (d) {
+        thinking.parentNode && thinking.parentNode.removeChild(thinking);
+        var replies = (d && d.replies) || [];
+        if (!replies.length) {
+          var err = document.createElement('div');
+          err.className = 'lumis-bubble bot';
+          err.textContent = (d && d.error) || 'Koi reply nahi aaya.';
+          feed.appendChild(err);
+        }
+        replies.forEach(function (r) {
+          feed.appendChild(groupBubble({ role: 'agent:' + (r.name || 'agent'), text: r.text }));
+        });
+        feed.scrollTop = feed.scrollHeight;
+        waiting = false;
+      });
+    }
+
+    if (mic) {
+      mic.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (input && input.value.trim()) { send(); return; }
+        toast('Voice abhi connected nahi hai');
+      }, true);
+    }
+    if (input) { input.addEventListener('input', syncComposer); }
+    syncComposer();
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!input || !input.value.trim()) { return; }
+        send();
+      }, true);
+    }
+    document.querySelectorAll('[aria-label="Start voice call with Lumis"]').forEach(function (el) {
+      el.addEventListener('click', function (e) { e.preventDefault(); toast('Voice call abhi connected nahi hai'); }, true);
+    });
+    var add = document.querySelector('[aria-label="Attach file or skill"]');
+    if (add) { add.addEventListener('click', function (e) { e.preventDefault(); toast('File attach abhi connected nahi hai'); }, true); }
   }
 
   /* --------------------------------------------------------------- profile */
@@ -856,6 +987,7 @@
       if (screen === 'profile') { wireProfile(); }
       if (screen === 'settings') { wireSettings(); }
       if (screen === 'chat') { wireChat(); }
+      if (screen === 'group') { wireGroupChat(); }
       if (screen === 'edit') { wireEdit(); }
       if (screen === 'apps') { wireApps(); }
       if (screen === 'create') { wireCreate(); }
