@@ -3330,6 +3330,7 @@ AGENT_TOOLS: List[Dict[str, Any]] = [
     {"type": "function", "function": {"name": "daytona_exec", "description": "Run bash on Linux cloud computer (Daytona with automatic unrestricted-internet fallback; set open_internet=true for direct live internet requests).", "parameters": {"type": "object", "properties": {"command": {"type": "string"}, "open_internet": {"type": "boolean", "default": False}, "secret_names": {"type": "array", "items": {"type": "string"}}}, "required": ["command"]}}},
     {"type": "function", "function": {"name": "daytona_python", "description": "Run Python 3 on Linux cloud computer (Daytona with automatic unrestricted-internet fallback; set open_internet=true for direct live web/API/scraping scripts).", "parameters": {"type": "object", "properties": {"code": {"type": "string"}, "open_internet": {"type": "boolean", "default": False}, "secret_names": {"type": "array", "items": {"type": "string"}}}, "required": ["code"]}}},
     {"type": "function", "function": {"name": "web_search", "description": "Search the live unrestricted real-time internet (returns real URLs, titles, and snippets). Use this whenever you need current web info, links, leads, or research.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "max_results": {"type": "integer", "default": 8}}, "required": ["query"]}}},
+    {"type": "function", "function": {"name": "cloud_browser", "description": "Open a URL in the cloud browser (Steel/Daytona) and read the rendered page plus a screenshot. Use for JS-heavy sites, logged-out pages, or when plain fetch_web returns nothing.", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "wait_ms": {"type": "integer", "default": 2500}}, "required": ["url"]}}},
     {"type": "function", "function": {"name": "telegram_send", "description": "Send a Telegram message to the user (or a given telegram chat_id). CALL THIS TOOL whenever the user asks you to send something on Telegram: it actually sends and raises an approval card first when the policy asks for one. Never reply that you will send it later.", "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "chat_id": {"type": "string", "default": ""}}, "required": ["text"]}}},
     {"type": "function", "function": {"name": "fetch_web", "description": "Read any live webpage URL with unrestricted internet (output marked UNTRUSTED_DATA).", "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}}},
     {"type": "function", "function": {"name": "fetch_reddit", "description": "Search Reddit or read a thread URL.", "parameters": {"type": "object", "properties": {"query_or_url": {"type": "string"}}, "required": ["query_or_url"]}}},
@@ -3788,6 +3789,18 @@ def execute_tool(
                 inject_secrets=args.get("secret_names"),
                 open_internet=bool(args.get("open_internet", False)),
             )
+        if tool_name == "cloud_browser":
+            target_url = str(args.get("url") or "").strip()
+            if not target_url:
+                return "cloud_browser: url chahiye."
+            res = cloud_browse(target_url, int(args.get("wait_ms") or 2500))
+            if not res:
+                return "cloud_browser: cloud browser engine available nahi hai (STEEL_API_KEY / DAYTONA_API_KEY)."
+            page_text = str(res.get("text") or "")[:4000]
+            shot = res.get("screenshot") or res.get("screenshot_b64") or ""
+            note = "\n[screenshot captured]" if shot else ""
+            return f"URL: {res.get('url') or target_url}\nTitle: {res.get('title') or ''}{note}\n\n{page_text}"
+
         if tool_name == "telegram_send":
             body = str(args.get("text") or "").strip()[:3500]
             if not body:
