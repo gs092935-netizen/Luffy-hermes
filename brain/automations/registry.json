@@ -9,11 +9,11 @@
     "chat_id": "7802477160",
     "enabled": true,
     "last_run_date": "2026-12-17",
-    "last_run_ist": "2026-12-16 06:30 IST",
+    "last_run_ist": "2026-12-17 06:30 IST",
     "last_status": "OK",
     "last_receipt": {
       "agent": "agent1_lead_finder",
-      "run_at": "2026-12-16 01:00:35 IST",
+      "run_at": "2026-12-17 01:00:12 IST",
       "spreadsheet_id": "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q",
       "target_count": 100,
       "raw_found": 0,
