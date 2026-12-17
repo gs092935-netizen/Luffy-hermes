@@ -4841,12 +4841,17 @@ def groups_payload() -> Dict[str, Any]:
             {"id": mid, "name": str((agents.get(mid) or {}).get("name", mid)), "mascot_id": str((agents.get(mid) or {}).get("mascot_id", ""))}
             for mid in (g.get("agent_ids") or []) if mid in agents
         ]
+        thread = group_messages(str(g.get("id", "")), 1)
+        last = thread[-1] if thread else {}
         out.append({
             "id": str(g.get("id", "")),
             "name": str(g.get("name", "")),
             "agent_ids": [m["id"] for m in members],
             "members": members,
             "created_ts": str(g.get("created_ts", "")),
+            "last_text": str(last.get("text", "")),
+            "last_role": str(last.get("role", "")),
+            "last_ts": str(last.get("ts", "")),
         })
     return {"ok": True, "groups": out}
 
