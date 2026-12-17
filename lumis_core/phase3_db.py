@@ -207,13 +207,63 @@ class DocStore:
                 found = []
         return found
 
-    def all(self, prefix: str = "") -> Dict[str, Dict[str, Any]]:
+    def _pg_bulk(self, prefix: str) -> Dict[str, Dict[str, Any]]:
+        with _db._connection() as conn:
+            rows = conn.execute(
+                f"SELECT key, value FROM {self.table} WHERE key LIKE %s ORDER BY key",
+                (prefix + "%",),
+            ).fetchall()
         out: Dict[str, Dict[str, Any]] = {}
-        for key in self.keys(prefix):
-            doc = self.get(key)
-            if doc is not None:
-                out[key] = doc
+        for row in rows:
+            value = row.get("value")
+            if isinstance(value, str):
+                try:
+                    value = json.loads(value)
+                except Exception:
+                    continue
+            if isinstance(value, dict):
+                out[row.get("key")] = value
         return out
+
+    def _sqlite_bulk(self, prefix: str) -> Dict[str, Dict[str, Any]]:
+        with _sqlite_conn() as conn:
+            rows = conn.execute(
+                f"SELECT key, value FROM {self.table} WHERE key LIKE ? ORDER BY key",
+                (prefix + "%",),
+            ).fetchall()
+        out: Dict[str, Dict[str, Any]] = {}
+        for row in rows:
+            try:
+                doc = json.loads(row["value"])
+            except Exception:
+                continue
+            if isinstance(doc, dict):
+                out[row["key"]] = doc
+        return out
+
+    def all(self, prefix: str = "") -> Dict[str, Dict[str, Any]]:
+        """Every matching document over ONE connection.
+
+        Opening a connection per document was the reason the vault and approvals
+        lists sat on "Loading…" against Neon: ten entries meant eleven round
+        trips. One query now returns the lot.
+        """
+        self._ensure()
+        if self._pg_ready and _db is not None and _db.enabled():
+            try:
+                docs = self._pg_bulk(prefix)
+                self.last_backend = "postgres"
+                return docs
+            except Exception:
+                self._pg_ready = False
+        if not self._sqlite_ready:
+            return {}
+        try:
+            docs = self._sqlite_bulk(prefix)
+            self.last_backend = "sqlite"
+            return docs
+        except Exception:
+            return {}
 
     def backend(self) -> str:
         self._ensure()
