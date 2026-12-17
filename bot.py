@@ -5206,7 +5206,8 @@ def conversations_payload() -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
     activity = agent_activity()
     for agent in load_agents():
-        stats = activity.get(agent["id"]) or {}
+        # agent_activity() is keyed by the chat key, not the agent id.
+        stats = activity.get(agent_chat_key(agent["id"])) or {}
         state = conv_state().get("agent:" + agent["id"]) or {}
         rows.append({
             "kind": "agent",
