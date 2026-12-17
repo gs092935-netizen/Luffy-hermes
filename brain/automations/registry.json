@@ -9,9 +9,250 @@
     "chat_id": "7802477160",
     "enabled": true,
     "last_run_date": "2026-12-17",
-    "last_run_ist": "2026-12-17 11:19 IST",
-    "last_status": "ERROR",
-    "last_receipt": null,
+    "last_run_ist": "2026-12-17 11:25 IST",
+    "last_status": "OK",
+    "last_receipt": {
+      "agent": "agent1_lead_finder",
+      "run_at": "2026-12-17 05:55:46 IST",
+      "spreadsheet_id": "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q",
+      "target_count": 100,
+      "raw_found": 11,
+      "mx_verified": 11,
+      "after_dedupe": 11,
+      "final_appended": 11,
+      "sheet_rows_appended": 0,
+      "by_source": {
+        "marketing_agencies": 3,
+        "ugc_brands": 3,
+        "ecom_brands": 5
+      },
+      "tabs_checked": [
+        "Email Tracker",
+        "Application / Forms Tracker",
+        "Sales Pipeline"
+      ],
+      "status": "completed",
+      "reason": "",
+      "steps": [
+        {
+          "step": "sources",
+          "status": "configured",
+          "detail": "hiring_posts, podcast_agencies, marketing_agencies, ugc_brands, ecom_brands"
+        },
+        {
+          "step": "tracker_read:Email Tracker",
+          "status": "failed",
+          "detail": "HTTP 404"
+        },
+        {
+          "step": "tracker_read:Application / Forms Tracker",
+          "status": "failed",
+          "detail": "HTTP 404"
+        },
+        {
+          "step": "tracker_read:Sales Pipeline",
+          "status": "failed",
+          "detail": "HTTP 404"
+        },
+        {
+          "step": "search:hiring_posts",
+          "status": "ok",
+          "detail": "route=bing_html query=\"we are hiring\" \"video editor\" remote \"send your results=10"
+        },
+        {
+          "step": "search:hiring_posts",
+          "status": "ok",
+          "detail": "route=bing_html query=\"hiring\" \"content creator\" remote \"apply\" -jobs  results=10"
+        },
+        {
+          "step": "source:hiring_posts",
+          "status": "empty",
+          "detail": "queries=2 urls=20 pages=13 emails=0 failures=20 first_failures=offtopic:web.whatsapp.com;no_email:web.whatsapp.com;offtopic:wetransfer.com"
+        },
+        {
+          "step": "search:podcast_agencies",
+          "status": "ok",
+          "detail": "route=bing_html query=\"podcast production agency\" \"contact us\" results=10"
+        },
+        {
+          "step": "search:podcast_agencies",
+          "status": "ok",
+          "detail": "route=bing_html query=\"podcast editing agency\" \"get in touch\" results=10"
+        },
+        {
+          "step": "source:podcast_agencies",
+          "status": "empty",
+          "detail": "queries=2 urls=20 pages=6 emails=0 failures=4 first_failures=offtopic:iheart.com;no_email:iheart.com;offtopic:npr.org"
+        },
+        {
+          "step": "search:marketing_agencies",
+          "status": "ok",
+          "detail": "route=bing_html query=\"performance marketing agency\" \"contact\" \"info@\" results=10"
+        },
+        {
+          "step": "search:marketing_agencies",
+          "status": "ok",
+          "detail": "route=bing_html query=\"growth marketing agency\" \"hello@\" results=10"
+        },
+        {
+          "step": "source:marketing_agencies",
+          "status": "ok",
+          "detail": "queries=2 urls=20 pages=23 emails=3 failures=7 first_failures=no_email:performancefoodservice.com;offtopic:performancebike.com;no_email:performancebike.com"
+        },
+        {
+          "step": "search:ugc_brands",
+          "status": "ok",
+          "detail": "route=bing_html query=\"UGC agency\" \"contact us\" creators results=10"
+        },
+        {
+          "step": "search:ugc_brands",
+          "status": "ok",
+          "detail": "route=bing_html query=\"UGC creator program\" \"email us\" brand results=10"
+        },
+        {
+          "step": "source:ugc_brands",
+          "status": "ok",
+          "detail": "queries=2 urls=20 pages=19 emails=3 failures=11 first_failures=offtopic:ugc.com;no_email:ugc.com;offtopic:what-is-ugc.com"
+        },
+        {
+          "step": "search:ecom_brands",
+          "status": "ok",
+          "detail": "route=bing_html query=\"wholesale inquiries\" \"contact us\" shopify brand results=10"
+        },
+        {
+          "step": "search:ecom_brands",
+          "status": "ok",
+          "detail": "route=bing_html query=\"press inquiries\" \"contact us\" DTC brand results=10"
+        },
+        {
+          "step": "source:ecom_brands",
+          "status": "ok",
+          "detail": "queries=2 urls=20 pages=19 emails=5 failures=11 first_failures=offtopic:wes-hou.com;no_email:wes-hou.com;no_email:wholesalecentral.com"
+        },
+        {
+          "step": "discovery",
+          "status": "ok",
+          "detail": "11 raw emails"
+        },
+        {
+          "step": "mx_verify",
+          "status": "ok",
+          "detail": "11/11 domains accept mail"
+        },
+        {
+          "step": "dedupe",
+          "status": "ok",
+          "detail": "11 new after dropping 0 duplicates"
+        },
+        {
+          "step": "sheet_append",
+          "status": "failed",
+          "detail": "HTTP 404 :: {'error': {'message': 'Tool GOOGLESHEETS_SPREADSHEET_VALUES_APPEND not found', 'code': 2401, 'slug': 'Tool_ToolNotFound', 'status': 404, 'request_id': '2ef0bd88-6b64-4074-ba81-e1f1ba862954', 'suggeste"
+        }
+      ],
+      "leads": [
+        {
+          "email": "orders@performancehealth.com",
+          "company": "Rehab, Recovery & Clinical Supplies",
+          "domain": "performancehealth.com",
+          "url": "https://www.performancehealth.com/",
+          "source": "marketing_agencies",
+          "route": "direct",
+          "found_at": "2026-12-17 05:53:42 IST"
+        },
+        {
+          "email": "vasolutions@performancehealth.com",
+          "company": "Rehab, Recovery & Clinical Supplies",
+          "domain": "performancehealth.com",
+          "url": "https://www.performancehealth.com/",
+          "source": "marketing_agencies",
+          "route": "direct",
+          "found_at": "2026-12-17 05:53:42 IST"
+        },
+        {
+          "email": "support@dictionary.com",
+          "company": "GROWTH Definition & Meaning",
+          "domain": "dictionary.com",
+          "url": "https://www.dictionary.com/browse/growth",
+          "source": "marketing_agencies",
+          "route": "steel_http",
+          "found_at": "2026-12-17 05:53:49 IST"
+        },
+        {
+          "email": "info@theugc.agency",
+          "company": "UGC Creator Sign Up",
+          "domain": "theugc.agency",
+          "url": "https://theugc.agency/creators/",
+          "source": "ugc_brands",
+          "route": "direct",
+          "found_at": "2026-12-17 05:54:09 IST"
+        },
+        {
+          "email": "ant@theugc.agency",
+          "company": "UGC Creator Sign Up",
+          "domain": "theugc.agency",
+          "url": "https://theugc.agency/creators/",
+          "source": "ugc_brands",
+          "route": "direct",
+          "found_at": "2026-12-17 05:54:09 IST"
+        },
+        {
+          "email": "zak@ugcjobs.com",
+          "company": "What is a UGC Creator? Complete Guide (2026 Update)",
+          "domain": "ugcjobs.com",
+          "url": "https://ugcjobs.com/blog/what-is-ugc-creator",
+          "source": "ugc_brands",
+          "route": "direct",
+          "found_at": "2026-12-17 05:54:14 IST"
+        },
+        {
+          "email": "info@texas-wholesale.com",
+          "company": "Texas Wholesale",
+          "domain": "texas-wholesale.com",
+          "url": "https://texas-wholesale.com/",
+          "source": "ecom_brands",
+          "route": "direct",
+          "found_at": "2026-12-17 05:55:22 IST"
+        },
+        {
+          "email": "sales@texas-wholesale.com",
+          "company": "Texas Wholesale",
+          "domain": "texas-wholesale.com",
+          "url": "https://texas-wholesale.com/",
+          "source": "ecom_brands",
+          "route": "direct",
+          "found_at": "2026-12-17 05:55:22 IST"
+        },
+        {
+          "email": "support@swtrading.net",
+          "company": "SWTrading.net",
+          "domain": "swtrading.net",
+          "url": "https://www.swtrading.net/",
+          "source": "ecom_brands",
+          "route": "direct",
+          "found_at": "2026-12-17 05:55:31 IST"
+        },
+        {
+          "email": "help@pressdemocrat.com",
+          "company": "The Press Democrat",
+          "domain": "pressdemocrat.com",
+          "url": "https://www.pressdemocrat.com/",
+          "source": "ecom_brands",
+          "route": "direct",
+          "found_at": "2026-12-17 05:55:43 IST"
+        },
+        {
+          "email": "ken.jaggie@pressdemocrat.com",
+          "company": "The Press Democrat",
+          "domain": "pressdemocrat.com",
+          "url": "https://www.pressdemocrat.com/",
+          "source": "ecom_brands",
+          "route": "direct",
+          "found_at": "2026-12-17 05:55:43 IST"
+        }
+      ],
+      "receipt_type": "lead_finder_daily"
+    },
     "updated_ist": "2026-12-16 03:31 IST"
   }
 }
