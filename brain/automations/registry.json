@@ -9,20 +9,20 @@
     "chat_id": "7802477160",
     "enabled": true,
     "last_run_date": "2026-12-17",
-    "last_run_ist": "2026-12-17 12:18 IST",
+    "last_run_ist": "2026-12-17 14:55 IST",
     "last_status": "OK",
     "last_receipt": {
       "agent": "agent1_lead_finder",
-      "run_at": "2026-12-17 06:48:58 IST",
+      "run_at": "2026-12-17 09:25:52 IST",
       "spreadsheet_id": "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q",
       "target_count": 100,
-      "raw_found": 13,
-      "mx_verified": 13,
-      "after_dedupe": 13,
-      "final_appended": 13,
-      "sheet_rows_appended": 13,
+      "raw_found": 11,
+      "mx_verified": 11,
+      "after_dedupe": 11,
+      "final_appended": 11,
+      "sheet_rows_appended": 11,
       "by_source": {
-        "marketing_agencies": 3,
+        "marketing_agencies": 1,
         "ugc_brands": 5,
         "ecom_brands": 5
       },
@@ -97,7 +97,7 @@
         {
           "step": "source:hiring_posts",
           "status": "empty",
-          "detail": "queries=2 urls=20 pages=12 emails=0 failures=20 first_failures=offtopic:web.whatsapp.com;no_email:web.whatsapp.com;offtopic:wetransfer.com"
+          "detail": "queries=2 urls=20 pages=13 emails=0 failures=20 first_failures=offtopic:web.whatsapp.com;no_email:web.whatsapp.com;offtopic:wetransfer.com"
         },
         {
           "step": "search:podcast_agencies",
@@ -127,7 +127,7 @@
         {
           "step": "source:marketing_agencies",
           "status": "ok",
-          "detail": "queries=2 urls=20 pages=23 emails=3 failures=7 first_failures=no_email:performancefoodservice.com;offtopic:performancebike.com;no_email:performancebike.com"
+          "detail": "queries=2 urls=20 pages=21 emails=1 failures=7 first_failures=no_email:performancefoodservice.com;offtopic:performancebike.com;no_email:performancebike.com"
         },
         {
           "step": "search:ugc_brands",
@@ -142,7 +142,7 @@
         {
           "step": "source:ugc_brands",
           "status": "ok",
-          "detail": "queries=2 urls=20 pages=11 emails=5 failures=6 first_failures=offtopic:ugc.com;no_email:ugc.com;offtopic:what-is-ugc.com"
+          "detail": "queries=2 urls=20 pages=17 emails=5 failures=4 first_failures=no_email:ugc.com;no_email:what-is-ugc.com;offtopic:blog.hootsuite.com"
         },
         {
           "step": "search:ecom_brands",
@@ -157,48 +157,30 @@
         {
           "step": "source:ecom_brands",
           "status": "ok",
-          "detail": "queries=2 urls=20 pages=23 emails=5 failures=11 first_failures=offtopic:wes-hou.com;no_email:wes-hou.com;no_email:wholesalecentral.com"
+          "detail": "queries=2 urls=20 pages=34 emails=5 failures=9 first_failures=offtopic:wes-hou.com;no_email:wes-hou.com;no_email:wholesalecentral.com"
         },
         {
           "step": "discovery",
           "status": "ok",
-          "detail": "13 raw emails"
+          "detail": "11 raw emails"
         },
         {
           "step": "mx_verify",
           "status": "ok",
-          "detail": "13/13 domains accept mail"
+          "detail": "11/11 domains accept mail"
         },
         {
           "step": "dedupe",
           "status": "ok",
-          "detail": "13 new after dropping 0 duplicates"
+          "detail": "11 new after dropping 0 duplicates"
         },
         {
           "step": "sheet_append",
           "status": "ok",
-          "detail": "13 rows appended to Email Tracker"
+          "detail": "11 rows appended to Email Tracker"
         }
       ],
       "leads": [
-        {
-          "email": "orders@performancehealth.com",
-          "company": "Rehab, Recovery & Clinical Supplies",
-          "domain": "performancehealth.com",
-          "url": "https://www.performancehealth.com/",
-          "source": "marketing_agencies",
-          "route": "direct",
-          "found_at": "2026-12-17 06:47:37 IST"
-        },
-        {
-          "email": "vasolutions@performancehealth.com",
-          "company": "Rehab, Recovery & Clinical Supplies",
-          "domain": "performancehealth.com",
-          "url": "https://www.performancehealth.com/",
-          "source": "marketing_agencies",
-          "route": "direct",
-          "found_at": "2026-12-17 06:47:37 IST"
-        },
         {
           "email": "support@dictionary.com",
           "company": "GROWTH Definition & Meaning",
@@ -206,7 +188,7 @@
           "url": "https://www.dictionary.com/browse/growth",
           "source": "marketing_agencies",
           "route": "steel_http",
-          "found_at": "2026-12-17 06:47:44 IST"
+          "found_at": "2026-12-17 09:25:18 IST"
         },
         {
           "email": "support@influencermetric.com",
@@ -215,7 +197,7 @@
           "url": "https://influencermetric.com/ugc",
           "source": "ugc_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:48:02 IST"
+          "found_at": "2026-12-17 09:25:24 IST"
         },
         {
           "email": "press@creatorsguildofamerica.org",
@@ -224,7 +206,7 @@
           "url": "https://creatorsguildofamerica.org/foundation/ugc-creator",
           "source": "ugc_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:48:03 IST"
+          "found_at": "2026-12-17 09:25:25 IST"
         },
         {
           "email": "contact@ugc101.com",
@@ -233,7 +215,7 @@
           "url": "https://ugc101.com/",
           "source": "ugc_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:48:06 IST"
+          "found_at": "2026-12-17 09:25:29 IST"
         },
         {
           "email": "support@ugcprogram.com",
@@ -242,7 +224,7 @@
           "url": "https://ugcprogram.com/",
           "source": "ugc_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:48:07 IST"
+          "found_at": "2026-12-17 09:25:29 IST"
         },
         {
           "email": "leah@ugcprogram.com",
@@ -251,7 +233,7 @@
           "url": "https://ugcprogram.com/",
           "source": "ugc_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:48:07 IST"
+          "found_at": "2026-12-17 09:25:29 IST"
         },
         {
           "email": "info@texas-wholesale.com",
@@ -260,7 +242,7 @@
           "url": "https://texas-wholesale.com/",
           "source": "ecom_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:48:11 IST"
+          "found_at": "2026-12-17 09:25:31 IST"
         },
         {
           "email": "sales@texas-wholesale.com",
@@ -269,7 +251,7 @@
           "url": "https://texas-wholesale.com/",
           "source": "ecom_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:48:11 IST"
+          "found_at": "2026-12-17 09:25:31 IST"
         },
         {
           "email": "support@swtrading.net",
@@ -278,7 +260,7 @@
           "url": "https://www.swtrading.net/",
           "source": "ecom_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:48:19 IST"
+          "found_at": "2026-12-17 09:25:35 IST"
         },
         {
           "email": "help@pressdemocrat.com",
@@ -287,7 +269,7 @@
           "url": "https://www.pressdemocrat.com/",
           "source": "ecom_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:48:56 IST"
+          "found_at": "2026-12-17 09:25:39 IST"
         },
         {
           "email": "ken.jaggie@pressdemocrat.com",
@@ -296,7 +278,7 @@
           "url": "https://www.pressdemocrat.com/",
           "source": "ecom_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:48:56 IST"
+          "found_at": "2026-12-17 09:25:39 IST"
         }
       ],
       "receipt_type": "lead_finder_daily"
