@@ -233,7 +233,7 @@
     var MIC_CLASS = mic ? mic.className : '';
     var SEND_CLASS = 'inline-flex items-center justify-center w-9 h-9 shrink-0 rounded-full backdrop-blur-xl bg-accent/85 text-on-accent border border-light-primary/25 dark:border-dark-primary/25 ring-1 ring-inset ring-light-primary/25 dark:ring-dark-primary/25 transition-opacity duration-state-change ease-state-change hover:opacity-90 active:scale-95';
 
-    function syncComposer() {
+    var syncComposer = function () {
       if (!mic || !input) { return; }
       var has = input.value.trim().length > 0;
       var icon = mic.querySelector('.material-symbols-outlined');
@@ -242,35 +242,106 @@
       mic.setAttribute('data-mode', has ? 'send' : 'voice');
     }
 
+    var running = false;
+    var controller = null;
+
+    function paintButton() {
+      if (!mic) { return; }
+      var icon = mic.querySelector('.material-symbols-outlined');
+      var has = input && input.value.trim().length > 0;
+      var glyph = running ? 'stop' : (has ? 'arrow_upward' : 'mic');
+      if (icon) { icon.textContent = glyph; }
+      mic.className = (running || has) ? SEND_CLASS : MIC_CLASS;
+      mic.setAttribute('data-mode', running ? 'stop' : (has ? 'send' : 'voice'));
+      mic.setAttribute('aria-label', running ? 'Stop reply' : (has ? 'Send message' : 'Voice dictation'));
+    }
+    syncComposer = paintButton;
+
     var send = function () {
       var text = input ? input.value.trim() : '';
-      if (!text) { return; }
+      if (!text || running) { return; }
       input.value = '';
-      syncComposer();
+      paintButton();
       var mine = document.createElement('div');
       mine.className = 'lumis-bubble me';
       mine.textContent = text;
       var placeholder = feed.querySelector('p');
       if (placeholder && !feed.querySelector('.lumis-bubble')) { placeholder.remove(); }
       feed.appendChild(mine);
+
+      var bot = document.createElement('div');
+      bot.className = 'lumis-bubble bot';
+      bot.textContent = '…';
+      feed.appendChild(bot);
       feed.scrollTop = feed.scrollHeight;
 
-      var thinking = document.createElement('div');
-      thinking.className = 'lumis-bubble bot';
-      thinking.textContent = '…';
-      feed.appendChild(thinking);
-      feed.scrollTop = feed.scrollHeight;
+      running = true;
+      paintButton();
+      controller = window.AbortController ? new AbortController() : null;
 
-      api('/api/chat', { method: 'POST', body: { message: text, agent_id: AGENT } }).then(function (d) {
-        thinking.textContent = (d && (d.reply || d.error)) || 'No reply came back.';
+      var finish = function () {
+        running = false;
+        controller = null;
+        paintButton();
+        if (!bot.textContent || bot.textContent === '…') { bot.textContent = 'Stopped.'; }
         feed.scrollTop = feed.scrollHeight;
-      });
+      };
+
+      fetch('/api/chat/stream' + Q, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, agent_id: AGENT }),
+        signal: controller ? controller.signal : undefined
+      }).then(function (res) {
+        if (!res.ok || !res.body || !res.body.getReader) {
+          throw new Error('no stream');
+        }
+        var reader = res.body.getReader();
+        var decoder = new TextDecoder();
+        var buffer = '';
+        var wrote = false;
+        var pump = function () {
+          return reader.read().then(function (chunk) {
+            if (chunk.done) { return; }
+            buffer += decoder.decode(chunk.value, { stream: true });
+            var lines = buffer.split('\n');
+            buffer = lines.pop();
+            lines.forEach(function (line) {
+              if (!line.trim()) { return; }
+              try {
+                var obj = JSON.parse(line);
+                if (obj.delta) {
+                  if (!wrote) { bot.textContent = ''; wrote = true; }
+                  bot.textContent += obj.delta;
+                  feed.scrollTop = feed.scrollHeight;
+                } else if (obj.error) {
+                  bot.textContent = obj.error;
+                  wrote = true;
+                }
+              } catch (err) { /* partial line */ }
+            });
+            return pump();
+          });
+        };
+        return pump();
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') { return; }
+        // Streaming unavailable: fall back to the regular agent route.
+        return api('/api/chat', { method: 'POST', body: { message: text, agent_id: AGENT } }).then(function (d) {
+          bot.textContent = (d && (d.reply || d.error)) || 'No reply came back.';
+        });
+      }).then(finish);
     };
 
     if (mic) {
       mic.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
+        if (running) {
+          if (controller) { controller.abort(); }
+          toast('Stopped');
+          return;
+        }
         if (input && input.value.trim()) { send(); return; }
         toast('Voice is not connected yet');
       }, true);
