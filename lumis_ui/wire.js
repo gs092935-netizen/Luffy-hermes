@@ -52,6 +52,9 @@
     '.lumis-bubble.bot{align-self:flex-start;background:#232323;color:#F5F5F5}',
     '.lumis-meta{font-size:11px;opacity:.6;margin-top:4px}',
     '.lumis-who{font-size:11px;line-height:16px;font-weight:600;margin-bottom:4px;letter-spacing:.01em}',
+    '.lumis-handoff{align-self:flex-start;max-width:88%;border-radius:var(--radius-lg,12px);background:#1C1C1C;border:1px solid rgba(245,245,245,.10);padding:8px 12px}',
+    '.lumis-handoff-head{font-size:11px;line-height:16px;font-weight:600;color:rgba(245,245,245,.66);margin-bottom:2px}',
+    '.lumis-handoff-body{font-size:13px;line-height:18px;color:#F5F5F5}',
     '.lumis-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9999;background:rgba(20,22,28,.95);color:#fff;padding:10px 16px;border-radius:999px;font:500 13px/1.3 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:88vw;text-align:center}',
     '.lumis-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px}',
     '.lumis-modal .card{width:100%;max-width:440px;background:#14161c;color:#fff;border-radius:18px;padding:16px;font:400 14px/1.4 system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5);max-height:88vh;overflow:auto}',
@@ -311,7 +314,23 @@
     return BOT_COLORS[hash % BOT_COLORS.length];
   }
 
+  function handoffCard(m) {
+    var card = document.createElement('div');
+    card.className = 'lumis-handoff';
+    var head = document.createElement('div');
+    head.className = 'lumis-handoff-head';
+    var parts = String(m.role || '').split(':').slice(1).join(':').split('\u2192');
+    head.textContent = (parts[0] || 'Bot') + ' \u2192 ' + (parts[1] || 'Bot');
+    var body = document.createElement('div');
+    body.className = 'lumis-handoff-body';
+    body.textContent = m.text;
+    card.appendChild(head);
+    card.appendChild(body);
+    return card;
+  }
+
   function groupBubble(m, showWho) {
+    if (String(m.role || '').indexOf('handoff:') === 0) { return handoffCard(m); }
     var bubble = document.createElement('div');
     bubble.className = 'lumis-bubble ' + (m.role === 'user' ? 'me' : 'bot');
     if (m.role !== 'user' && showWho !== false) {
@@ -414,7 +433,7 @@
         }
         var lastSpeaker = text ? 'user' : '';
         replies.forEach(function (r) {
-          var role = 'agent:' + (r.name || 'agent');
+          var role = r.handoff ? ('handoff:' + r.handoff.from + '\u2192' + r.handoff.to) : ('agent:' + (r.name || 'agent'));
           feed.appendChild(groupBubble({ role: role, text: r.text }, role !== lastSpeaker));
           lastSpeaker = role;
         });
