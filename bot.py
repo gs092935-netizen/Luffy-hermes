@@ -4891,11 +4891,10 @@ def group_reply(group: Dict[str, Any], agent: Dict[str, Any], transcript: str) -
     """One in-character group turn for a single agent."""
     names = ", ".join(m["name"] for m in group["members"])
     prompt = (
-        f"Ye ek group chat hai. Group name: {group['name']}. Members: {names}.\n"
-        f"Ab tak ki baat:\n{transcript}\n\n"
-        f"Ab tum {agent.get('name', 'agent')} ho. Is group me 1-2 chhoti lines ka apna reply do "
-        "(Hinglish, Roman script). Sirf apna message likho, apne naam ka prefix mat lagao. "
-        "Zaroorat ho to doosre member ko naam se address karo."
+        f"This is a group chat. Group name: {group['name']}. Members: {names}.\n"
+        f"Conversation so far:\n{transcript}\n\n"
+        f"You are {agent.get('name', 'agent')}. Reply in one or two short lines, in English. "
+        "Write only your message, without a name prefix. Address another member by name when it helps."
     )
     chat_id = ("grp-" + str(group["id"]) + "-" + str(agent["id"]))[:32]
     return run_agent_turn(
