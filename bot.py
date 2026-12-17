@@ -5867,6 +5867,37 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        if parsed.path == "/api/composio/accounts":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            rows: List[Dict[str, Any]] = []
+            if COMPOSIO.enabled:
+                st, resp = http_json(
+                    f"{COMPOSIO.BASE}/connected_accounts?limit=50",
+                    headers=COMPOSIO._headers(),
+                    timeout=25,
+                )
+                items = (resp or {}).get("items") if isinstance(resp, dict) else []
+                for it in items or []:
+                    toolkit = it.get("toolkit") if isinstance(it.get("toolkit"), dict) else {}
+                    rows.append({
+                        "id": it.get("id"),
+                        "toolkit": toolkit.get("slug"),
+                        "status": it.get("status"),
+                        "user_id": it.get("user_id"),
+                        "created_at": it.get("created_at"),
+                    })
+            body = json.dumps({"ok": True, "accounts": rows}, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
         if parsed.path == "/api/brief/preview":
             if not self._check_key(qs):
                 self.send_response(403)
