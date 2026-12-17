@@ -246,7 +246,7 @@
         if (bullet) {
           if (!list) {
             list = document.createElement('ul');
-            list.style.cssText = 'margin:4px 0;padding-left:18px';
+            list.style.cssText = 'margin:4px 0;padding-left:20px;list-style:disc outside';
             container.appendChild(list);
           }
           var li = document.createElement('li');
