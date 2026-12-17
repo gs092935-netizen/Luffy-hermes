@@ -584,6 +584,41 @@ def fetch_master_tracker_data():
     return existing
 
 
+SHEET_PROBE_EMAIL = "test+leadfinder@example.com"
+
+
+def sheet_roundtrip_probe():
+    """One known row in, read it back out: proves the write target is the real sheet."""
+    data, err = composio_post(
+        "/tools/execute/GOOGLESHEETS_SPREADSHEETS_VALUES_APPEND",
+        {
+            "user_id": "default",
+            "arguments": {
+                "spreadsheet_id": SPREADSHEET_ID,
+                "range": f"{EMAIL_TRACKER_TAB}!A1",
+                "values": [["PROBE", "leadfinder probe", SHEET_PROBE_EMAIL, "probe", "", now_ist()]],
+            },
+        },
+    )
+    if err:
+        step("sheet_probe", "failed", f"append failed: {err} :: {str(data)[:160]}")
+        return False
+    verify, verr = composio_post(
+        "/tools/execute/GOOGLESHEETS_BATCH_GET",
+        {
+            "user_id": "default",
+            "arguments": {"spreadsheet_id": SPREADSHEET_ID, "ranges": [f"{EMAIL_TRACKER_TAB}!A1:F3000"]},
+        },
+    )
+    if verr:
+        step("sheet_probe", "failed", f"read-back failed: {verr}")
+        return False
+    found = any(SHEET_PROBE_EMAIL in str(cell or "").lower() for row in _values_from(verify) for cell in row or [])
+    step("sheet_probe", "ok" if found else "failed",
+         f"marker {SHEET_PROBE_EMAIL} {'visible' if found else 'NOT visible'} after append")
+    return found
+
+
 def append_to_sheet(leads):
     """Append qualified leads to the Email Tracker tab. Never fails the run."""
     if not leads:
@@ -591,6 +626,7 @@ def append_to_sheet(leads):
     if not (os.getenv("COMPOSIO_API_KEY", "") or "").strip():
         step("sheet_append", "skipped", "COMPOSIO_API_KEY missing — leads are in the receipt only")
         return 0
+    sheet_roundtrip_probe()
     rows = [[
         lead["company"], lead["domain"], lead["email"], lead["source"],
         lead["url"], lead["found_at"],
@@ -609,8 +645,35 @@ def append_to_sheet(leads):
     if err:
         step("sheet_append", "failed", f"{err} :: {str(data)[:200]}")
         return 0
-    step("sheet_append", "ok", f"{len(rows)} rows appended to {EMAIL_TRACKER_TAB}")
-    return len(rows)
+    step("sheet_append", "sent", f"append call returned for {len(rows)} rows — verifying")
+
+    # A success envelope is not proof the row landed: read the sheet back and
+    # count only the emails that are actually there now.
+    verify, verr = composio_post(
+        "/tools/execute/GOOGLESHEETS_BATCH_GET",
+        {
+            "user_id": "default",
+            "arguments": {"spreadsheet_id": SPREADSHEET_ID, "ranges": [f"{EMAIL_TRACKER_TAB}!A1:F3000"]},
+        },
+    )
+    if verr:
+        step("sheet_verify", "failed", f"read-back failed: {verr}")
+        return 0
+    grid = _values_from(verify)
+    present = set()
+    for row in grid:
+        for cell in row or []:
+            text = str(cell or "").strip().lower()
+            if "@" in text:
+                present.add(text)
+    landed = [lead for lead in leads if lead["email"].lower() in present]
+    missing = [lead["email"] for lead in leads if lead["email"].lower() not in present]
+    if missing:
+        step("sheet_verify", "failed",
+             f"{len(landed)}/{len(leads)} rows visible in {EMAIL_TRACKER_TAB}; missing={','.join(missing[:5])}")
+    else:
+        step("sheet_verify", "ok", f"all {len(landed)} rows read back from {EMAIL_TRACKER_TAB}")
+    return len(landed)
 
 
 def dedupe_against_tracker(new_leads, existing_emails):
