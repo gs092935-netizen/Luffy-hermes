@@ -2561,11 +2561,13 @@ def call_llm(
                 except Exception as exc:
                     errors.append(f"{label}: {redact_secrets(str(exc))[:200]}")
                     log.warning("Agent profile %s failed, using fallback chain: %s", preferred_profile, redact_secrets(str(exc))[:160])
-        # 1) Groq cloud, primary route.
-        if GROQ_API_KEY:
+        # 1) Groq cloud, primary route. A key saved in the vault wins over env,
+        # so a key added from the Vault screen goes live without a redeploy.
+        groq_key = _vault_secret("GROQ_API_KEY") or GROQ_API_KEY
+        if groq_key:
             for gmodel in groq_model_chain():
                 try:
-                    return _try_provider(GROQ_BASE_URL, GROQ_API_KEY, gmodel, f"groq:{gmodel}")
+                    return _try_provider(GROQ_BASE_URL, groq_key, gmodel, f"groq:{gmodel}")
                 except Exception as exc:
                     detail = redact_secrets(str(exc))[:200]
                     errors.append(f"groq:{gmodel}: {detail}")
@@ -2573,10 +2575,11 @@ def call_llm(
                         GROQ_DEAD_MODELS.add(gmodel)
                         log.warning("Groq model %s not available on this key, skipping it from now on", gmodel)
                     log.warning("Groq %s failed, next provider: %s", gmodel, detail)
-        # 2) NVIDIA cloud.
-        if NVIDIA_API_KEY:
+        # 2) NVIDIA cloud (vault key first, env second).
+        nvidia_key = _vault_secret("NVIDIA_API_KEY") or NVIDIA_API_KEY
+        if nvidia_key:
             try:
-                return _try_provider(NVIDIA_BASE_URL, NVIDIA_API_KEY, NVIDIA_MODEL, f"nvidia:{NVIDIA_MODEL}")
+                return _try_provider(NVIDIA_BASE_URL, nvidia_key, NVIDIA_MODEL, f"nvidia:{NVIDIA_MODEL}")
             except Exception as exc:
                 errors.append(f"nvidia: {redact_secrets(str(exc))[:200]}")
                 log.warning("NVIDIA failed, next provider: %s", redact_secrets(str(exc))[:200])
@@ -4812,6 +4815,48 @@ def composio_connected_slugs() -> Dict[str, bool]:
     return out
 
 
+VAULT_SEED_KEYS = [
+    ("GROQ_API_KEY", "model"),
+    ("NVIDIA_API_KEY", "model"),
+    ("OPENROUTER_API_KEY", "model"),
+    ("STEEL_API_KEY", "cloud"),
+    ("DAYTONA_API_KEY", "cloud"),
+    ("DAYTONA_WORKSPACE_ID", "cloud"),
+    ("TELEGRAM_BOT_TOKEN", "messaging"),
+    ("GITHUB_TOKEN", "other"),
+    ("NGROK_AUTHTOKEN", "other"),
+    ("COMPOSIO_API_KEY", "other"),
+    ("MEM0_API_KEY", "other"),
+    ("DATABASE_URL", "other"),
+]
+
+
+def vault_seed_from_env() -> Dict[str, Any]:
+    """Copy the credentials this deployment already holds into the encrypted vault.
+
+    Only the fixed allowlist above is read; values never leave the process, the
+    response carries names and counts only.
+    """
+    if not LUMIS_VAULT:
+        return {"ok": False, "error": "Vault unavailable"}
+    saved: List[str] = []
+    skipped: List[str] = []
+    for name, category in VAULT_SEED_KEYS:
+        value = (os.getenv(name, "") or "").strip()
+        if not value:
+            skipped.append(name)
+            continue
+        try:
+            LUMIS_VAULT.set_secret(name, value, category)
+            saved.append(name)
+        except Exception as exc:
+            log.warning("vault seed failed for %s: %s", name, redact_secrets(str(exc)))
+            skipped.append(name)
+    if saved:
+        audit_log("vault", "vault:seed", ", ".join(saved))
+    return {"ok": True, "saved": saved, "skipped": skipped, "keys": LUMIS_VAULT.list_masked()}
+
+
 def composio_apps_payload() -> Dict[str, Any]:
     slugs = composio_connected_slugs()
     apps = [{"slug": slug, "label": label, "connected": bool(slugs.get(slug))} for slug, label in COMPOSIO_APPS]
@@ -5379,6 +5424,20 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path == "/api/vault/seed":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            payload = vault_seed_from_env()
+            self.send_response(200 if payload.get("ok") else 503)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/api/composio/connect":
             if not self._check_key(qs):
                 self.send_response(403)
