@@ -175,7 +175,7 @@
       var empty = document.createElement('p');
       empty.style.opacity = '.55';
       empty.style.fontSize = '14px';
-      empty.textContent = 'Abhi koi message nahi. Neeche likho — asli agent reply karega.';
+      empty.textContent = 'No messages yet. Type below and the real agent will reply.';
       feed.appendChild(empty);
       return;
     }
@@ -257,7 +257,7 @@
       feed.scrollTop = feed.scrollHeight;
 
       api('/api/chat', { method: 'POST', body: { message: text, agent_id: AGENT } }).then(function (d) {
-        thinking.textContent = (d && (d.reply || d.error)) || 'Koi reply nahi aaya.';
+        thinking.textContent = (d && (d.reply || d.error)) || 'No reply came back.';
         feed.scrollTop = feed.scrollHeight;
       });
     };
@@ -267,7 +267,7 @@
         e.preventDefault();
         e.stopPropagation();
         if (input && input.value.trim()) { send(); return; }
-        toast('Voice abhi connected nahi hai');
+        toast('Voice is not connected yet');
       }, true);
     }
     if (input) { input.addEventListener('input', syncComposer); }
@@ -285,14 +285,14 @@
     document.querySelectorAll('[aria-label="Start voice call with Lumis"]').forEach(function (el) {
       el.addEventListener('click', function (e) {
         e.preventDefault();
-        toast('Voice call abhi connected nahi hai');
+        toast('Voice calls are not connected yet');
       }, true);
     });
     var add = document.querySelector('[aria-label="Attach file or skill"]');
     if (add) {
       add.addEventListener('click', function (e) {
         e.preventDefault();
-        toast('File attach abhi connected nahi hai');
+        toast('File attachments are not connected yet');
       }, true);
     }
   }
@@ -321,7 +321,7 @@
       var empty = document.createElement('p');
       empty.style.opacity = '.55';
       empty.style.fontSize = '14px';
-      empty.textContent = 'Group khali hai. Neeche likho — group ke agents baari-baari jawab denge.';
+      empty.textContent = 'This group is empty. Type below and the agents will reply one by one.';
       feed.appendChild(empty);
       return;
     }
@@ -391,7 +391,7 @@
         if (!replies.length) {
           var err = document.createElement('div');
           err.className = 'lumis-bubble bot';
-          err.textContent = (d && d.error) || 'Koi reply nahi aaya.';
+          err.textContent = (d && d.error) || 'No reply came back.';
           feed.appendChild(err);
         }
         replies.forEach(function (r) {
@@ -407,7 +407,7 @@
         e.preventDefault();
         e.stopPropagation();
         if (input && input.value.trim()) { send(); return; }
-        toast('Voice abhi connected nahi hai');
+        toast('Voice is not connected yet');
       }, true);
     }
     if (input) { input.addEventListener('input', syncComposer); }
@@ -421,10 +421,10 @@
       }, true);
     }
     document.querySelectorAll('[aria-label="Start voice call with Lumis"]').forEach(function (el) {
-      el.addEventListener('click', function (e) { e.preventDefault(); toast('Voice call abhi connected nahi hai'); }, true);
+      el.addEventListener('click', function (e) { e.preventDefault(); toast('Voice calls are not connected yet'); }, true);
     });
     var add = document.querySelector('[aria-label="Attach file or skill"]');
-    if (add) { add.addEventListener('click', function (e) { e.preventDefault(); toast('File attach abhi connected nahi hai'); }, true); }
+    if (add) { add.addEventListener('click', function (e) { e.preventDefault(); toast('File attachments are not connected yet'); }, true); }
   }
 
   /* --------------------------------------------------------------- profile */
@@ -471,9 +471,9 @@
       done.addEventListener('click', function (e) {
         e.preventDefault();
         var name = (nameInput && nameInput.value || '').trim();
-        if (!name) { toast('Naam khali hai'); return; }
+        if (!name) { toast('Name is empty'); return; }
         api('/api/agents/' + encodeURIComponent(AGENT), { method: 'POST', body: { name: name } }).then(function (r) {
-          toast(r && r.ok ? 'Naam save ho gaya' : ((r && r.error) || 'Save fail'));
+          toast(r && r.ok ? 'Name saved' : ((r && r.error) || 'Save failed'));
           if (r && r.ok) { setTimeout(function () { go('/app/profile'); }, 600); }
         });
       });
@@ -547,7 +547,7 @@
         SETTINGS[key] = value;
         toast('Saved');
       } else {
-        toast((d && d.error) || 'Save fail');
+        toast((d && d.error) || 'Save failed');
       }
     });
   }
@@ -606,7 +606,7 @@
         e.stopPropagation();
         if (ROW_NAV[label]) { go(ROW_NAV[label]); return; }
         if (label === 'Vault') { vaultModal(); return; }
-        toast('Abhi connected nahi hai');
+        toast('Not connected yet');
       }, true);
     });
     fillIdentity();
@@ -643,16 +643,16 @@
     card.querySelector('[data-act="seed"]').onclick = function () {
       api('/api/vault/seed', { method: 'POST', body: {} }).then(function (r) {
         var n = ((r && r.saved) || []).length;
-        toast(r && r.ok ? (n + ' keys env se vault me aa gayi') : ((r && r.error) || 'Import fail'));
+        toast(r && r.ok ? (n + ' keys imported from env') : ((r && r.error) || 'Import failed'));
         loadVault(card);
       });
     };
     card.querySelector('[data-act="save"]').onclick = function () {
       var name = card.querySelector('#lumis-key-name').value.trim();
       var value = card.querySelector('#lumis-key-value').value;
-      if (!name || !value) { toast('Naam aur value chahiye'); return; }
+      if (!name || !value) { toast('Name and value are required'); return; }
       api('/api/vault', { method: 'POST', body: { key_name: name, value: value, category: card.querySelector('#lumis-key-cat').value } }).then(function (r) {
-        toast(r && r.ok ? 'Key save ho gayi — bina redeploy live' : ((r && r.error) || 'Save fail'));
+        toast(r && r.ok ? 'Key saved — live without a redeploy' : ((r && r.error) || 'Save failed'));
         loadVault(card);
       });
     };
@@ -668,7 +668,7 @@
       var title = card.querySelector('#lumis-vault-title');
       if (title) { title.textContent = 'Vault · ' + keys.length + (keys.length === 1 ? ' key' : ' keys'); }
       if (!keys.length) {
-        list.innerHTML = '<div style="opacity:.6">Abhi koi key saved nahi hai.</div>';
+        list.innerHTML = '<div style="opacity:.6">No keys saved yet.</div>';
         return;
       }
       list.innerHTML = keys.map(function (k) {
@@ -678,7 +678,7 @@
       list.querySelectorAll('[data-del]').forEach(function (btn) {
         btn.onclick = function () {
           api('/api/vault/' + encodeURIComponent(btn.getAttribute('data-del')), { method: 'DELETE' }).then(function (r) {
-            toast(r && r.ok ? 'Key delete ho gayi' : 'Delete fail');
+            toast(r && r.ok ? 'Key deleted' : 'Delete failed');
             loadVault(card);
           });
         };
@@ -699,7 +699,7 @@
     lastSwitchAt = now;
     var key = SWITCH_KEYS[el.getAttribute('aria-label') || ''];
     if (!key) {
-      toast('Abhi connected nahi hai');
+      toast('Not connected yet');
       return;
     }
     var next = el.getAttribute('aria-checked') !== 'true';
@@ -792,16 +792,16 @@
       e.preventDefault();
       e.stopPropagation();
       if (connected) {
-        toast(cardTitle(card) + ' connected hai (Composio)');
+        toast(cardTitle(card) + ' is connected (Composio)');
         return;
       }
       if (!slug) {
-        toast(cardTitle(card) + ' abhi connected nahi hai');
+        toast(cardTitle(card) + ' is not connected yet');
         return;
       }
       api('/api/composio/connect', { method: 'POST', body: { app: slug } }).then(function (r) {
         if (r && r.ok && r.url) { location.href = r.url; return; }
-        toast((r && r.error) || 'Connect link nahi bana');
+        toast((r && r.error) || 'Could not create the connect link');
       });
     }, true);
   }
@@ -826,7 +826,7 @@
       e.preventDefault();
       e.stopPropagation();
       if (item.connected) {
-        toast(item.label + ' pehle se connected hai — key vault me saved hai');
+        toast(item.label + ' is already connected — its key is in the vault');
         return;
       }
       modal(item.label, [
@@ -834,9 +834,9 @@
         { name: 'value', label: 'Value', type: 'password' },
         { name: 'category', label: 'Category', options: ['model', 'cloud', 'messaging', 'other'], value: item.id === 'telegram' ? 'messaging' : (item.id === 'daytona' || item.id === 'steel' || item.id === 'search' ? 'cloud' : 'model') }
       ], function (v) {
-        if (!v.key_name || !v.value) { toast('Naam aur value chahiye'); return; }
+        if (!v.key_name || !v.value) { toast('Name and value are required'); return; }
         api('/api/vault', { method: 'POST', body: { key_name: v.key_name, value: v.value, category: v.category } }).then(function (r) {
-          toast(r && r.ok ? 'Save ho gaya — runtime me live' : ((r && r.error) || 'Save fail'));
+          toast(r && r.ok ? 'Saved — live at runtime' : ((r && r.error) || 'Save failed'));
           setTimeout(function () { location.reload(); }, 800);
         });
       });
@@ -963,13 +963,13 @@
       createBtn.addEventListener('click', function (e) {
         e.preventDefault();
         var name = (nameInput && nameInput.value || '').trim();
-        if (!name) { toast('Bot ka naam chahiye'); return; }
+        if (!name) { toast('Bot name is required'); return; }
         createBtn.disabled = true;
         api('/api/agents', { method: 'POST', body: { name: name, persona: '', mascot_id: chosen } }).then(function (r) {
           createBtn.disabled = false;
           if (r && r.ok && r.agent) {
             localStorage.setItem('lumis-agent', r.agent.id);
-            toast('Bot ban gaya');
+            toast('Bot created');
             setTimeout(function () { go('/app', 'agent=' + encodeURIComponent(r.agent.id)); }, 500);
           } else {
             toast((r && r.error) || 'Create fail');
