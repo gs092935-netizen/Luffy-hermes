@@ -2183,7 +2183,8 @@ def agent_id_for_chat(chat_id: str) -> str:
 def log_session_event(chat_id: str, role: str, text: str) -> None:
     entry = {"ts": now_ist_str(), "chat_id": chat_id, "role": role, "text": text[:300]}
     threading.Thread(target=BRAIN.append_line, args=("brain/sessions.jsonl", json.dumps(entry, ensure_ascii=False), 200), daemon=True).start()
-    if LUMIS_DB is not None and LUMIS_DB.enabled():
+    if LUMIS_DB is not None and LUMIS_DB.enabled() and not str(chat_id).startswith("grp-"):
+        # Group turns have their own thread; never write them into an agent's chat.
         threading.Thread(
             target=LUMIS_DB.add_message,
             args=(agent_id_for_chat(chat_id), role, text, {"chat_id": chat_id}),
