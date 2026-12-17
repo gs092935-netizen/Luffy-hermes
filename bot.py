@@ -176,7 +176,9 @@ DESIGN_SCREENS = {
     "create": "design_create_bot.html",
 }
 WIRE_JS_PATH = os.path.join(DESIGN_DIR, "lumis_ui", "wire.js")
-WIRE_TAG = '<script src="/app/wire.js" defer></script>'
+PHASE2_JS_PATH = os.path.join(DESIGN_DIR, "lumis_ui", "phase2.js")
+WIRE_TAG = ('<script src="/app/wire.js" defer></script>\n'
+            '<script src="/app/phase2.js" defer></script>')
 
 
 def inject_wire_js(html: str) -> str:
@@ -514,6 +516,12 @@ try:
 except Exception as _browser_error:
     CloudBrowserError = RuntimeError  # type: ignore[assignment,misc]
     LUMIS_CORE_ERRORS.append(f"cloud_browser: {_browser_error}")
+
+try:
+    from lumis_core import fleet as FLEET_CORE
+except Exception as _fleet_error:  # pragma: no cover - keeps the bot alive without it
+    FLEET_CORE = None
+    LUMIS_CORE_ERRORS.append(f"fleet: {_fleet_error}")
 
 try:
     from lumis_core.humanizer import HUMAN_SYSTEM_PROMPT, clean_ai_slop
@@ -2563,6 +2571,20 @@ def call_llm(
                 except Exception as exc:
                     errors.append(f"{label}: {redact_secrets(str(exc))[:200]}")
                     log.warning("Agent profile %s failed, using fallback chain: %s", preferred_profile, redact_secrets(str(exc))[:160])
+        # 0b) This bot's own fallback models, in the order the user set them.
+        for fallback_id in (chat_state or {}).get("model_fallbacks") or []:
+            for profile in _saved_profiles():
+                if str(profile.get("id", "")) != str(fallback_id):
+                    continue
+                provider = str(profile.get("provider", "custom")).lower()
+                base_url = str(profile.get("base_url", "")).strip() or provider_credentials(provider)[0]
+                api_key = provider_credentials(provider)[1]
+                label = f"{provider}:{profile.get('id', '')}"
+                try:
+                    return _try_provider(base_url, api_key, str(profile.get("model", "")), label)
+                except Exception as exc:
+                    errors.append(f"{label}: {redact_secrets(str(exc))[:200]}")
+                    log.warning("Bot fallback %s failed: %s", label, redact_secrets(str(exc))[:160])
         # 1) Groq cloud, primary route. A key saved in the vault wins over env,
         # so a key added from the Vault screen goes live without a redeploy.
         groq_key = _vault_secret("GROQ_API_KEY") or GROQ_API_KEY
@@ -3206,6 +3228,10 @@ AGENT_TOOLS: List[Dict[str, Any]] = [
     {"type": "function", "function": {"name": "list_automations", "description": "List all saved deterministic code-first automations, schedules, and last proof receipts.", "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {"name": "toggle_automation", "description": "Pause or resume a saved deterministic automation.", "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "enabled": {"type": "boolean"}}, "required": ["name", "enabled"]}}},
 ]
+if FLEET_CORE is not None:
+    # Phase 2 fleet tools: update_bot, message_bot, handoff_to_bot, run_subagent,
+    # spawn_bot, set_child_instructions and the Open Work notes.
+    AGENT_TOOLS.extend(FLEET_CORE.TOOL_SPECS)
 
 ACTIVITY_LABELS = {
     "web_search": "Searching the live internet",
@@ -3247,6 +3273,8 @@ ACTIVITY_LABELS = {
     "list_automations": "Checking saved deterministic automations",
     "toggle_automation": "Updating automation active/paused state",
 }
+if FLEET_CORE is not None:
+    ACTIVITY_LABELS.update(FLEET_CORE.ACTIVITY_LABELS)
 
 
 def run_subagents_parallel(tasks: List[Dict[str, str]]) -> str:
@@ -3530,6 +3558,8 @@ def execute_tool(
             )
 
     try:
+        if FLEET is not None and FLEET.is_fleet_tool(tool_name):
+            return FLEET.run_tool(tool_name, args, chat_id, user_prompt)
         if tool_name == "daytona_exec":
             return DAYTONA.exec_cmd_with_net(
                 str(args.get("command", "")),
@@ -3878,10 +3908,15 @@ def run_agent_turn(
     agent_persona: str = "",
     agent_name: str = "",
     model_override: str = "",
+    agent_id: str = "",
 ) -> str:
     snap = snapshot_chat_state(chat_id, override_mode=locked_mode, override_profile=locked_profile)
     if model_override:
         snap["preferred_profile"] = model_override
+    # Phase 2: this bot's own model, fallback models and thinking level.
+    bot_id = agent_id or agent_id_for_chat(chat_id)
+    if FLEET is not None:
+        FLEET.apply_to_snapshot(snap, bot_id)
     job_mode = snap["mode"]
     job_id = uuid.uuid4().hex[:5]
     stop_ev = threading.Event()
@@ -3918,6 +3953,8 @@ def run_agent_turn(
                 + "Stay in this role for the whole conversation. It changes your name, voice and focus, never the safety rules.\n\n"
                 + sys_prompt
             )
+        if FLEET is not None:
+            sys_prompt = FLEET.prepend_system(sys_prompt, bot_id)
         if HUMAN_SYSTEM_PROMPT:
             sys_prompt = f"{HUMAN_SYSTEM_PROMPT}\n\n{sys_prompt}"
         user_msg_content: Any = user_text
@@ -3931,7 +3968,7 @@ def run_agent_turn(
             {"role": "user", "content": user_msg_content}
         ]
 
-        use_tools = AGENT_TOOLS
+        use_tools = FLEET.filter_tools(AGENT_TOOLS, bot_id) if FLEET is not None else AGENT_TOOLS
         seen_calls: Dict[str, int] = {}
         tools_used: List[str] = []
         activity_steps: List[str] = []
@@ -3945,7 +3982,13 @@ def run_agent_turn(
                 persist_jobs_async()
                 return f"Job `#{job_id}` stopped by user."
 
-            resp = call_llm(messages, mode=job_mode, tools=use_tools, chat_state=snap)
+            resp = call_llm(
+                messages,
+                mode=job_mode,
+                tools=use_tools,
+                chat_state=snap,
+                max_tokens=FLEET.max_tokens(bot_id) if FLEET is not None else 6144,
+            )
             content = resp.get("content", "")
             tool_calls = resp.get("tool_calls") or []
             is_text_react = False
@@ -4861,6 +4904,10 @@ def stream_groq_reply(agent: Dict[str, Any], message: str, emit) -> str:
     )
     if persona:
         system += " " + persona
+    if FLEET is not None:
+        bot_id = str(agent.get("id") or DEFAULT_AGENT_ID)
+        system = FLEET.prepend_system(system, bot_id)
+        model = FLEET.stream_model(bot_id, model)
     payload = {
         "model": model,
         "stream": True,
@@ -5027,6 +5074,7 @@ def group_reply(group: Dict[str, Any], agent: Dict[str, Any], transcript: str, o
         agent_persona=str(agent.get("persona", "")),
         agent_name=str(agent.get("name", "")),
         model_override=str(agent.get("model", "")),
+        agent_id=str(agent.get("id", "")),
     )
 
 
@@ -5262,6 +5310,9 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path.startswith("/api/v2/") and FLEET is not None:
+            if FLEET.handle_http(self, "GET", parsed, qs):
+                return
         if parsed.path in ("/", "/health"):
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -5642,6 +5693,20 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             return
 
+        if parsed.path == "/app/phase2.js":
+            js = ""
+            try:
+                with open(PHASE2_JS_PATH, "r", encoding="utf-8") as fh:
+                    js = fh.read()
+            except Exception as exc:
+                log.warning("phase2.js unreadable: %s", exc)
+            self.send_response(200 if js else 404)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(js.encode("utf-8"))
+            return
+
         if parsed.path == "/app/wire.js":
             js = ""
             try:
@@ -5718,6 +5783,9 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path.startswith("/api/v2/") and FLEET is not None:
+            if FLEET.handle_http(self, "POST", parsed, qs):
+                return
         if parsed.path in ("/api/chat/stream", "/api/group/purge"):
             if not self._check_key(qs):
                 self.send_response(403)
@@ -6118,6 +6186,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                     agent_persona=str(agent.get("persona", "")),
                     agent_name=str(agent.get("name", "")),
                     model_override=str(agent.get("model", "")),
+                    agent_id=str(agent["id"]),
                 )
             reply = clean_ai_slop(redact_secrets(reply or "(no reply)"))
             with STATE_LOCK:
@@ -6453,6 +6522,30 @@ def llm_self_check() -> None:
     except Exception as exc:
         log.warning("Web self-check Reddit error: %s", redact_secrets(str(exc))[:160])
 
+
+# ---------------------------------------------------------------------------
+# Phase 2 fleet layer: one instance, built after every helper above exists.
+# ---------------------------------------------------------------------------
+FLEET: Any = None
+try:
+    if FLEET_CORE is not None:
+        FLEET = FLEET_CORE.configure(
+            kv_get=app_setting_get,
+            kv_set=app_setting_set,
+            list_agents=load_agents,
+            save_agents=save_agents,
+            chat_key=agent_chat_key,
+            bot_for_chat=agent_id_for_chat,
+            run_turn=run_agent_turn,
+            add_message=(LUMIS_DB.add_message if LUMIS_DB is not None else None),
+            profiles=lumis_router_profiles,
+            mascots=lambda: mascots_payload().get("mascots", []),
+            palette=AGENT_PALETTE,
+            log=log,
+        )
+except Exception as _fleet_init_error:  # pragma: no cover
+    FLEET = None
+    LUMIS_CORE_ERRORS.append(f"fleet init: {_fleet_init_error}")
 
 def main() -> None:
     if LUMIS_DB is not None:
