@@ -19,7 +19,17 @@
       "mascot_id": "mascot-07",
       "created_at": "2026-12-17 09:58 IST",
       "is_default": false
+    },
+    {
+      "id": "reviewer",
+      "name": "Reviewer",
+      "persona": "You are a strict reviewer. Check the work against the request, list what is missing or wrong with evidence, and give the smallest fix. Do not praise.",
+      "model": "",
+      "color": "#F59E0B",
+      "mascot_id": "mascot-03",
+      "created_at": "2026-12-17 11:28 IST",
+      "is_default": false
     }
   ],
-  "updated_at": "2026-12-17 10:26 IST"
+  "updated_at": "2026-12-17 11:28 IST"
 }
