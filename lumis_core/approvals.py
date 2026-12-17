@@ -79,6 +79,24 @@ EXTERNAL_SEND_HINTS = (
     "transfer",
     "withdraw",
 )
+# Bot-to-bot plumbing inside the app: these never reach a person or a wallet, so
+# they must never be classified as an external send just because their name
+# contains "message", "send" or "handoff".
+INTERNAL_TOOLS = {
+    "list_bots",
+    "update_bot",
+    "message_bot",
+    "handoff_to_bot",
+    "run_subagent",
+    "subagent_status",
+    "spawn_bot",
+    "set_child_instructions",
+    "work_note",
+    "work_read",
+    "request_secret",
+    "use_secret",
+}
+
 DESTRUCTIVE_SHELL = (
     r"rm\s+-rf",
     r"\bmkfs\b",
@@ -146,6 +164,8 @@ def detect_amount(args: Dict[str, Any]) -> float:
 
 def _looks_like_money(tool_name: str, args: Dict[str, Any]) -> bool:
     tool = (tool_name or "").lower()
+    if tool in INTERNAL_TOOLS:
+        return False
     if any(hint in tool for hint in SPEND_TOOL_HINTS):
         return True
     return detect_amount(args) > 0
@@ -153,6 +173,8 @@ def _looks_like_money(tool_name: str, args: Dict[str, Any]) -> bool:
 
 def _looks_external(tool_name: str, args: Dict[str, Any]) -> bool:
     tool = (tool_name or "").lower()
+    if tool in INTERNAL_TOOLS:
+        return False
     if any(hint in tool for hint in EXTERNAL_SEND_HINTS):
         return True
     if tool in ("daytona_exec", "daytona_python"):
