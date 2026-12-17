@@ -4816,6 +4816,59 @@ def composio_connected_slugs() -> Dict[str, bool]:
     return out
 
 
+def stream_groq_reply(agent: Dict[str, Any], message: str, emit) -> str:
+    """Real token streaming for the chat screen: Groq SSE -> emit(delta) -> full text."""
+    key = _vault_secret("GROQ_API_KEY") or GROQ_API_KEY
+    if not key:
+        raise RuntimeError("Groq key missing")
+    model = str(agent.get("model") or GROQ_MODEL)
+    persona = str(agent.get("persona") or "").strip()
+    name = str(agent.get("name") or "Luffy")
+    system = (
+        f"You are {name}, a personal AI agent inside the Luffy app. "
+        "Answer briefly and clearly in the language the user writes in."
+    )
+    if persona:
+        system += " " + persona
+    payload = {
+        "model": model,
+        "stream": True,
+        "temperature": 0.6,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": message}],
+    }
+    req = urllib.request.Request(
+        GROQ_BASE_URL.rstrip("/") + "/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
+        method="POST",
+    )
+    full = []
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        for raw in resp:
+            line = raw.decode("utf-8", errors="replace").strip()
+            if not line.startswith("data:"):
+                continue
+            chunk = line[5:].strip()
+            if chunk == "[DONE]":
+                break
+            try:
+                obj = json.loads(chunk)
+                delta = ((obj.get("choices") or [{}])[0].get("delta") or {}).get("content") or ""
+            except Exception:
+                continue
+            if delta:
+                full.append(delta)
+                emit(delta)
+    return "".join(full)
+
+
+def group_purge(group_id: str, keep_last: int) -> Dict[str, Any]:
+    rows = group_messages(group_id, 400)
+    keep = rows[-keep_last:] if keep_last > 0 else []
+    app_setting_set("group_msgs:" + group_id, keep)
+    return {"ok": True, "kept": len(keep), "dropped": max(0, len(rows) - len(keep))}
+
+
 HANDOFF_RE = re.compile(r"^HANDOFF\s*(?:->|\u2192|to)\s*([A-Za-z0-9 _.-]{1,32})\s*:\s*(.+)$", re.I)
 
 GROUPS_SETTING_KEY = "lumis_groups"
@@ -5613,6 +5666,69 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path in ("/api/chat/stream", "/api/group/purge"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw_body = self.rfile.read(min(length, 65536)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw_body or "{}")
+            except Exception:
+                body = {}
+            if parsed.path == "/api/group/purge":
+                gid = re.sub(r"[^a-z0-9_-]", "", str(body.get("group_id", "")).lower())[:32]
+                try:
+                    keep = max(0, min(400, int(body.get("keep_last", 0))))
+                except Exception:
+                    keep = 0
+                payload = group_purge(gid, keep) if gid else {"ok": False, "error": "group_id required"}
+                self.send_response(200 if payload.get("ok") else 400)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+                return
+            # streamed chat: NDJSON lines, flushed as tokens arrive
+            requested_agent = re.sub(r"[^a-z0-9_-]", "", str(body.get("agent_id") or DEFAULT_AGENT_ID).lower())[:32]
+            agent = next((a for a in load_agents() if a["id"] == requested_agent), None) or default_agent()
+            message = str(body.get("message") or "").strip()[:4000]
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+            def emit(delta: str) -> None:
+                try:
+                    self.wfile.write((json.dumps({"delta": delta}, ensure_ascii=False) + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                except Exception:
+                    pass
+
+            reply = ""
+            try:
+                reply = stream_groq_reply(agent, message, emit) if message else ""
+            except Exception as exc:
+                log.warning("stream chat failed: %s", redact_secrets(str(exc)))
+                try:
+                    self.wfile.write((json.dumps({"error": "Stream unavailable, try again."}) + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                except Exception:
+                    pass
+            if reply and LUMIS_DB is not None and LUMIS_DB.enabled():
+                LUMIS_DB.add_message(agent["id"], "user", message)
+                LUMIS_DB.add_message(agent["id"], "assistant", reply)
+            try:
+                self.wfile.write((json.dumps({"done": True}) + "\n").encode("utf-8"))
+                self.wfile.flush()
+            except Exception:
+                pass
+            return
+
         if parsed.path in ("/api/groups", "/api/group/chat"):
             if not self._check_key(qs):
                 self.send_response(403)
