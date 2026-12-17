@@ -4856,9 +4856,9 @@ def group_create(name: str, agent_ids: List[str]) -> Dict[str, Any]:
     known = {a["id"] for a in load_agents()}
     members = [a for a in dict.fromkeys(clean) if a in known]
     if not name:
-        return {"ok": False, "error": "Group ka naam chahiye"}
+        return {"ok": False, "error": "Group name chahiye"}
     if len(members) < 2:
-        return {"ok": False, "error": "Kam se kam do agent chuno"}
+        return {"ok": False, "error": "Pick at least two agents"}
     groups = load_groups()
     gid = "grp-" + uuid.uuid4().hex[:8]
     groups.append({"id": gid, "name": name[:40], "agent_ids": members, "created_ts": now_ist_str()})
@@ -4881,7 +4881,7 @@ def group_reply(group: Dict[str, Any], agent: Dict[str, Any], transcript: str) -
     """One in-character group turn for a single agent."""
     names = ", ".join(m["name"] for m in group["members"])
     prompt = (
-        f"Ye ek group chat hai. Group ka naam: {group['name']}. Members: {names}.\n"
+        f"Ye ek group chat hai. Group name: {group['name']}. Members: {names}.\n"
         f"Ab tak ki baat:\n{transcript}\n\n"
         f"Ab tum {agent.get('name', 'agent')} ho. Is group me 1-2 chhoti lines ka apna reply do "
         "(Hinglish, Roman script). Sirf apna message likho, apne naam ka prefix mat lagao. "
@@ -4903,11 +4903,11 @@ def group_chat(group_id: str, message: str) -> Dict[str, Any]:
     groups = load_groups()
     raw = next((g for g in groups if g.get("id") == group_id), None)
     if not raw:
-        return {"ok": False, "error": "Group nahi mila"}
+        return {"ok": False, "error": "Group not found"}
     agents = {a["id"]: a for a in load_agents()}
     members = [agents[m] for m in (raw.get("agent_ids") or []) if m in agents][:3]
     if not members:
-        return {"ok": False, "error": "Group me koi agent nahi"}
+        return {"ok": False, "error": "This group has no agents"}
     group = {"id": raw["id"], "name": raw.get("name", "Group"), "members": [{"id": m["id"], "name": m.get("name", m["id"])} for m in members]}
     history = group_messages(group_id, 20)
     if LUMIS_DB is not None and LUMIS_DB.enabled():
@@ -4994,7 +4994,7 @@ def composio_apps_payload() -> Dict[str, Any]:
 def composio_connect_payload(app_name: str) -> Dict[str, Any]:
     """Structured 1-tap OAuth link for the apps screen (no secrets returned)."""
     if not COMPOSIO.enabled:
-        return {"ok": False, "error": "Composio configured nahi hai — Render me COMPOSIO_API_KEY add karo."}
+        return {"ok": False, "error": "Composio is not configured — add COMPOSIO_API_KEY on Render."}
     text = COMPOSIO.connect_app(app_name)
     found = re.search(r"https?://[^\s]+", text or "")
     if found:
@@ -5071,7 +5071,7 @@ let vaultCategory='model';
 function toggleVault(force){{const sheet=document.getElementById('vault-sheet'),back=document.getElementById('vault-backdrop');const open=typeof force==='boolean'?force:!sheet.classList.contains('open');sheet.classList.toggle('open',open);back.classList.toggle('open',open);if(open)loadVault()}}
 function vaultTab(cat){{vaultCategory=cat;loadVault()}}
 async function loadVault(){{const list=document.getElementById('vault-list');if(!list)return;list.innerHTML='<div class="label">Loading…</div>';try{{const r=await fetch('/api/vault'+q);const d=await r.json();const keys=(d.keys||[]).filter(k=>vaultCategory==='daytona'?k.category==='daytona':k.category!=='daytona');list.innerHTML=keys.map(k=>`<div class="provider-card"><div><h3>${{esc(k.key_name)}}</h3><p>${{esc(k.masked_value)}} · ${{esc(k.category)}}</p></div><button class="refresh" onclick="deleteVaultKey('${{esc(k.key_name)}}')">Delete</button></div>`).join('')||'<div class="label">'+(d.error||'No keys saved yet.')+'</div>'}}catch(e){{list.innerHTML='<div class="label">Vault offline.</div>'}}}}
-async function saveVaultKey(){{const msg=document.getElementById('vault-message');const key_name=document.getElementById('vault-key').value.trim();const value=document.getElementById('vault-value').value;if(!key_name||!value){{msg.textContent='Key name aur value required hain.';return}}msg.textContent='Saving…';try{{const r=await fetch('/api/vault'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{key_name,value,category:vaultCategory==='daytona'?'daytona':'model'}})}});const d=await r.json();msg.textContent=d.ok?'Saved — bina redeploy live.':(d.error||'Save failed');if(d.ok){{document.getElementById('vault-key').value='';document.getElementById('vault-value').value='';loadVault()}}}}catch(e){{msg.textContent='Vault API unavailable.'}}}}
+async function saveVaultKey(){{const msg=document.getElementById('vault-message');const key_name=document.getElementById('vault-key').value.trim();const value=document.getElementById('vault-value').value;if(!key_name||!value){{msg.textContent='Key name aur value required hain.';return}}msg.textContent='Saving…';try{{const r=await fetch('/api/vault'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{key_name,value,category:vaultCategory==='daytona'?'daytona':'model'}})}});const d=await r.json();msg.textContent=d.ok?'Saved — bina redeploy live.':(d.error||'Save faileded');if(d.ok){{document.getElementById('vault-key').value='';document.getElementById('vault-value').value='';loadVault()}}}}catch(e){{msg.textContent='Vault API unavailable.'}}}}
 async function deleteVaultKey(name){{try{{await fetch('/api/vault/'+encodeURIComponent(name)+q,{{method:'DELETE'}});loadVault()}}catch(e){{}}}}
 function setMascotState(state){{document.querySelectorAll('.lumis-mascot').forEach(m=>m.setAttribute('data-state',state))}}
 function renderShots(list){{if(!list||!list.length)return;list.forEach(u=>{{const img=document.createElement('img');img.className='shot';img.src=u;logEl.appendChild(img)}});logEl.scrollTop=logEl.scrollHeight}}
@@ -5092,7 +5092,7 @@ function setAgentColor(id,color){{updateAgent(id,x=>x.color=color)}}
 function addAgent(){{const a=getAgents();const id='agent-'+Date.now();a.push({{id,name:'New agent',role:'Custom Lumis agent',color:'#b48cff',pinned:false}});saveAgents(a);renderAgents();setTimeout(()=>{{const x=document.querySelector(`[data-id="${{id}}"] .agent-name`);if(x){{x.focus();x.select()}}}},50)}}
 async function loadProviders(){{const list=document.getElementById('provider-list');if(!list)return;try{{const r=await fetch('/api/providers'+q);const d=await r.json();const ps=d.providers||[];document.getElementById('provider-count').textContent=ps.length+' saved';list.innerHTML=ps.map(x=>`<div class="provider-card"><div><h3>${{esc(x.provider)}} · ${{esc(x.id)}}</h3><p>${{esc(x.model)}}${{x.base_url?' · '+esc(x.base_url):''}}</p></div><span><span class="provider-priority">P${{esc(x.priority)}}</span><button class="refresh" style="margin-left:6px;padding:5px 7px" onclick="testProvider('${{esc(x.id)}}')">Test</button></span></div>`).join('')||'<div class="card"><span class="label">No provider profiles yet.</span></div>'}}catch(e){{list.innerHTML='<div class="card"><span class="label">Provider hub offline.</span></div>'}}}}
 async function testProvider(id){{const msg=document.getElementById('provider-message');msg.textContent='Testing '+id+'…';try{{const r=await fetch('/api/providers/test'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{id}})}});const d=await r.json();msg.textContent=d.ok?'Ready · '+(d.latency_ms||0)+' ms':(d.message||'Connection failed')}}catch(e){{msg.textContent='Provider test unavailable.'}}}}
-async function saveProvider(){{const msg=document.getElementById('provider-message');const caps={{}};document.querySelectorAll('#providers .cap input:checked').forEach(x=>caps[x.value]=true);const body={{id:document.getElementById('provider-id').value.trim(),provider:document.getElementById('provider-name').value,model:document.getElementById('provider-model').value.trim(),base_url:document.getElementById('provider-url').value.trim(),capabilities:caps,priority:Number(document.getElementById('provider-priority').value||100)}};if(!body.id||!body.model){{msg.textContent='Profile ID aur model required hai.';return}};msg.textContent='Saving…';try{{const r=await fetch('/api/providers'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(body)}});const d=await r.json();msg.textContent=d.ok?'Saved — API keys browser mein store nahi hoti.':(d.error||'Save failed');if(d.ok){{document.getElementById('provider-id').value='';document.getElementById('provider-model').value='';loadProviders()}}}}catch(e){{msg.textContent='Provider API unavailable.'}}}}
+async function saveProvider(){{const msg=document.getElementById('provider-message');const caps={{}};document.querySelectorAll('#providers .cap input:checked').forEach(x=>caps[x.value]=true);const body={{id:document.getElementById('provider-id').value.trim(),provider:document.getElementById('provider-name').value,model:document.getElementById('provider-model').value.trim(),base_url:document.getElementById('provider-url').value.trim(),capabilities:caps,priority:Number(document.getElementById('provider-priority').value||100)}};if(!body.id||!body.model){{msg.textContent='Profile ID aur model required hai.';return}};msg.textContent='Saving…';try{{const r=await fetch('/api/providers'+q,{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(body)}});const d=await r.json();msg.textContent=d.ok?'Saved — API keys browser mein store nahi hoti.':(d.error||'Save faileded');if(d.ok){{document.getElementById('provider-id').value='';document.getElementById('provider-model').value='';loadProviders()}}}}catch(e){{msg.textContent='Provider API unavailable.'}}}}
 async function loadSnapshot(){{try{{const r=await fetch('/api/snapshot'+q);const d=await r.json();document.getElementById('running').textContent=d.running_jobs;document.getElementById('uptime').textContent=d.uptime;document.getElementById('integrations').textContent=Object.values(d.integrations||{{}}).filter(Boolean).length+'/'+Object.keys(d.integrations||{{}}).length;document.getElementById('vault').textContent=Object.values(d.vault||{{}}).reduce((a,b)=>a+b,0);document.getElementById('updated').textContent=d.time;document.getElementById('jobs').innerHTML=(d.jobs||[]).map(j=>`<div class="job"><div class="job-head"><span>${{esc(j.prompt||j.id||'Job')}}</span><span class="badge ${{esc(j.status)}}">${{esc(j.status)}}</span></div><div class="job-desc">${{esc(j.activity||j.finished_at||'Waiting for activity')}}</div></div>`).join('')||'<div class="card"><span class="label">No jobs yet.</span></div>';document.getElementById('skills').innerHTML=(d.skills||[]).map(x=>`<span class="skill">${{esc(x.replace(/\.md$/,''))}}</span>`).join('');document.getElementById('skill-count').textContent=(d.skills||[]).length+' loaded'}}catch(e){{document.getElementById('updated').textContent='Offline'}}}}
 inp.addEventListener('focus',()=>setMascotState('listening')); inp.addEventListener('blur',()=>setMascotState('idle'));
 if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js'+q).catch(()=>{{}}); initLumisShell(); renderAgents(); loadSnapshot(); setInterval(loadSnapshot,15000);
@@ -5591,7 +5591,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             else:
                 gid = re.sub(r"[^a-z0-9_-]", "", str(body.get("group_id", "")).lower())[:32]
                 text = str(body.get("message", "")).strip()[:2000]
-                payload = group_chat(gid, text) if (gid and text) else {"ok": False, "error": "group_id aur message chahiye"}
+                payload = group_chat(gid, text) if (gid and text) else {"ok": False, "error": "group_id and message are required"}
                 status = 200 if payload.get("ok") else 400
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -5627,7 +5627,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             except Exception:
                 body = {}
             app_name = re.sub(r"[^a-z0-9_]", "", str(body.get("app", "")).lower())[:40]
-            payload = composio_connect_payload(app_name) if app_name else {"ok": False, "error": "app chahiye"}
+            payload = composio_connect_payload(app_name) if app_name else {"ok": False, "error": "app is required"}
             self.send_response(200 if payload.get("ok") else 502)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -5735,7 +5735,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             category = str(body.get("category", "model")).strip().lower()[:32] or "model"
             meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
             if not key_name or not plain_value:
-                payload, status = {"ok": False, "error": "key_name aur value required hain"}, 400
+                payload, status = {"ok": False, "error": "key_name and value are required"}, 400
             else:
                 try:
                     LUMIS_VAULT.set_secret(key_name, plain_value, category, meta)
