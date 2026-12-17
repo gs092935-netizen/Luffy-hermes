@@ -5157,6 +5157,23 @@ def stream_groq_reply(agent: Dict[str, Any], message: str, emit) -> str:
     return ""
 
 
+def persist_chat_turn(agent_id: str, user_text: str, reply: str) -> None:
+    """Every chat turn goes to Postgres, so a Render restart keeps the history.
+
+    /api/messages already prefers the messages table; brain/sessions.jsonl stays
+    as the Telegram-side log, so nothing that reads it changes.
+    """
+    if LUMIS_DB is None or not LUMIS_DB.enabled():
+        return
+    try:
+        if user_text:
+            LUMIS_DB.add_message(agent_id, "user", user_text)
+        if reply:
+            LUMIS_DB.add_message(agent_id, "assistant", reply)
+    except Exception as exc:
+        log.warning("chat persist failed for %s: %s", agent_id, redact_secrets(str(exc))[:160])
+
+
 def group_purge(group_id: str, keep_last: int) -> Dict[str, Any]:
     rows = group_messages(group_id, 400)
     keep = rows[-keep_last:] if keep_last > 0 else []
@@ -6061,9 +6078,9 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                         emit(reply)
                 except Exception as exc2:
                     log.warning("stream fallback failed: %s", redact_secrets(str(exc2)))
-            if streamed and reply and LUMIS_DB is not None and LUMIS_DB.enabled():
-                LUMIS_DB.add_message(agent["id"], "user", message)
-                LUMIS_DB.add_message(agent["id"], "assistant", reply)
+            if reply:
+                # Streamed or provider-chain fallback: either way the turn is history.
+                persist_chat_turn(agent["id"], message, reply)
             try:
                 self.wfile.write((json.dumps({"done": True}) + "\n").encode("utf-8"))
                 self.wfile.flush()
@@ -6396,6 +6413,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                     agent_id=str(agent["id"]),
                 )
             reply = clean_ai_slop(redact_secrets(reply or "(no reply)"))
+            persist_chat_turn(agent["id"], msg_text, reply)
             with STATE_LOCK:
                 shot_ids = list(RECENT_SHOTS)
                 RECENT_SHOTS.clear()
