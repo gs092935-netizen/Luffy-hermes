@@ -398,6 +398,118 @@
     return api;
   }
 
+  /* Search + export live behind the design's own ⋯ button, so the header keeps
+     exactly the elements it shipped with. */
+  function chatMenu(handlers) {
+    var btn = document.querySelector('[aria-label="More options"]');
+    if (!btn || btn.getAttribute('data-menu-wired')) { return; }
+    btn.setAttribute('data-menu-wired', '1');
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      actionSheet([
+        { label: 'Search in chat', emoji: '\ud83d\udd0d', onPick: handlers.search },
+        { label: 'Export chat (.md)', emoji: '\u2b07', onPick: handlers.export },
+        { label: 'Chat settings', emoji: '\u2699', onPick: function () { go('/app/settings'); } }
+      ]);
+    }, true);
+  }
+
+  function exportThread(param) {
+    var a = document.createElement('a');
+    a.href = '/api/export' + Q + '&' + param;
+    a.download = '';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { if (a.parentNode) { a.parentNode.removeChild(a); } }, 400);
+    toast('Export started');
+  }
+
+  function searchOverlay(param, onJump) {
+    var wrap = document.createElement('div');
+    wrap.className = 'lumis-sheet';
+    var card = document.createElement('div');
+    card.className = 'sheet-card';
+    card.style.maxHeight = '80vh';
+    card.style.overflow = 'auto';
+
+    var input = document.createElement('input');
+    input.type = 'search';
+    input.placeholder = 'Search this chat';
+    input.style.cssText = 'width:100%;box-sizing:border-box;background:rgba(245,245,245,.08);border:1px solid rgba(245,245,245,.18);border-radius:10px;padding:10px;color:#F5F5F5;font:400 14px system-ui,sans-serif;margin-bottom:6px';
+    card.appendChild(input);
+
+    var list = document.createElement('div');
+    card.appendChild(list);
+
+    var render = function (hits) {
+      list.innerHTML = '';
+      if (!hits.length) {
+        var none = document.createElement('div');
+        none.className = 'sheet-row';
+        none.style.opacity = '.6';
+        none.textContent = input.value.trim() ? 'No match in this chat' : 'Type to search';
+        list.appendChild(none);
+        return;
+      }
+      hits.forEach(function (hit) {
+        var row = document.createElement('div');
+        row.className = 'sheet-row';
+        row.style.flexDirection = 'column';
+        row.style.alignItems = 'flex-start';
+        row.style.gap = '2px';
+        var head = document.createElement('div');
+        head.style.cssText = 'font-size:11px;color:rgba(245,245,245,.6)';
+        head.textContent = (hit.role === 'user' ? 'You' : String(hit.role).split(':').slice(1).join(':') || 'Agent') + ' · ' + (hit.ts || '');
+        var body = document.createElement('div');
+        body.style.cssText = 'font-size:13px;line-height:18px';
+        body.textContent = String(hit.snippet || '').trim();
+        row.appendChild(head);
+        row.appendChild(body);
+        row.addEventListener('click', function (e) {
+          e.stopPropagation();
+          closeSheet();
+          onJump(hit);
+        });
+        list.appendChild(row);
+      });
+    };
+
+    var timer = null;
+    input.addEventListener('input', function () {
+      if (timer) { clearTimeout(timer); }
+      timer = setTimeout(function () {
+        var q = input.value.trim();
+        if (!q) { render([]); return; }
+        api('/api/search' + Q + '&' + param + '&q=' + encodeURIComponent(q)).then(function (d) {
+          render((d && d.hits) || []);
+        });
+      }, 220);
+    });
+
+    wrap.appendChild(card);
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) { closeSheet(); } });
+    document.body.appendChild(wrap);
+    render([]);
+    input.focus();
+  }
+
+  function jumpToText(needle) {
+    var bubbles = document.querySelectorAll('.lumis-bubble');
+    var low = String(needle || '').toLowerCase().slice(0, 60);
+    for (var i = bubbles.length - 1; i >= 0; i--) {
+      if (String(bubbles[i].textContent || '').toLowerCase().indexOf(low) >= 0) {
+        bubbles[i].scrollIntoView({ block: 'center', behavior: 'smooth' });
+        bubbles[i].classList.remove('lumis-flash');
+        void bubbles[i].offsetWidth;
+        bubbles[i].classList.add('lumis-flash');
+        return true;
+      }
+    }
+    return false;
+  }
+
   /* ------------------------------------------------------------------ chat */
   function renderMessages(feed, messages) {
     feed.innerHTML = '';
@@ -529,6 +641,11 @@
     });
 
     var replyBar = replyBarFor(form);
+
+    chatMenu({
+      search: function () { searchOverlay('agent_id=' + encodeURIComponent(AGENT), function (hit) { jumpToText(hit.snippet); }); },
+      export: function () { exportThread('agent_id=' + encodeURIComponent(AGENT)); }
+    });
 
     var wireReplies = function () {
       var bubbles = feed.querySelectorAll('.lumis-bubble[data-mid]');
@@ -859,6 +976,11 @@
     var SEND_CLASS = 'inline-flex items-center justify-center w-9 h-9 shrink-0 rounded-full backdrop-blur-xl bg-accent/85 text-on-accent border border-light-primary/25 dark:border-dark-primary/25 ring-1 ring-inset ring-light-primary/25 dark:ring-dark-primary/25 transition-opacity duration-state-change ease-state-change hover:opacity-90 active:scale-95';
 
     var replyBar = replyBarFor(form);
+
+    chatMenu({
+      search: function () { searchOverlay('group_id=' + encodeURIComponent(GID), function (hit) { jumpToText(hit.snippet); }); },
+      export: function () { exportThread('group_id=' + encodeURIComponent(GID)); }
+    });
 
     function syncComposer() {
       if (!mic || !input) { return; }
