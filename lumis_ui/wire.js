@@ -200,6 +200,69 @@
     }
   }
 
+  /* Rich text: a reply may carry a code block, a list or a link. Rendered with
+     plain DOM nodes, so the design's bubble styles still apply and links open
+     in a new tab instead of navigating the app away. */
+  var URL_RE = /(https?:\/\/[^\s<]+)/g;
+
+  function inlineNodes(text) {
+    var frag = document.createDocumentFragment();
+    var parts = String(text || '').split(URL_RE);
+    URL_RE.lastIndex = 0;
+    parts.forEach(function (part) {
+      if (!part) { return; }
+      if (part.indexOf('http') === 0) {
+        var a = document.createElement('a');
+        a.href = part;
+        a.textContent = part;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.style.color = '#FFB27A';
+        a.style.textDecoration = 'underline';
+        a.addEventListener('click', function (e) { e.stopPropagation(); });
+        frag.appendChild(a);
+      } else {
+        frag.appendChild(document.createTextNode(part));
+      }
+    });
+    return frag;
+  }
+
+  function renderRich(container, text) {
+    var blocks = String(text || '').split('```');
+    blocks.forEach(function (block, index) {
+      if (index % 2 === 1) {
+        var pre = document.createElement('pre');
+        pre.style.cssText = 'margin:6px 0;padding:8px 10px;background:#111;border-radius:10px;font:400 12.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-width:100%;overflow:auto';
+        var code = document.createElement('code');
+        code.textContent = block.replace(/^[a-zA-Z0-9_+-]*\n/, '');
+        pre.appendChild(code);
+        container.appendChild(pre);
+        return;
+      }
+      var list = null;
+      block.split('\n').forEach(function (line) {
+        var bullet = /^\s*[-*\u2022]\s+(.*)$/.exec(line);
+        if (bullet) {
+          if (!list) {
+            list = document.createElement('ul');
+            list.style.cssText = 'margin:4px 0;padding-left:18px';
+            container.appendChild(list);
+          }
+          var li = document.createElement('li');
+          li.appendChild(inlineNodes(bullet[1]));
+          list.appendChild(li);
+          return;
+        }
+        list = null;
+        if (!line.trim()) { return; }
+        var p = document.createElement('div');
+        p.appendChild(inlineNodes(line));
+        container.appendChild(p);
+      });
+    });
+  }
+
   /* ------------------------------------------------- message actions (shared)
      Rakazo's long-press sheet: reply, pin and react live behind the same
      gesture, so the chat design keeps every pixel it had. */
@@ -343,7 +406,7 @@
       feed.appendChild(empty);
       return;
     }
-    messages.forEach(function (m) {
+    messages.forEach(function (m, idx) {
       // Phase 2: a bot-to-bot message or handoff is a card, not a plain bubble.
       if (String(m.role || '').indexOf('handoff:') === 0) {
         feed.appendChild(handoffCard(m));
@@ -351,7 +414,12 @@
       }
       var bubble = document.createElement('div');
       bubble.className = 'lumis-bubble ' + (m.role === 'user' ? 'me' : 'bot');
-      bubble.textContent = m.text;
+      bubble.setAttribute('data-mid', 'agent-' + idx);
+      var quote = quoteNode(m.reply_to);
+      if (quote) { bubble.appendChild(quote); }
+      var body = document.createElement('div');
+      renderRich(body, m.text);
+      bubble.appendChild(body);
       feed.appendChild(bubble);
     });
     feed.scrollTop = feed.scrollHeight;
@@ -688,7 +756,7 @@
     var quote = quoteNode(m.reply_to);
     if (quote) { bubble.appendChild(quote); }
     var body = document.createElement('div');
-    body.textContent = m.text;
+    renderRich(body, m.text);
     bubble.appendChild(body);
     var reactions = reactionRow(m.reactions);
     if (reactions) { bubble.appendChild(reactions); }
