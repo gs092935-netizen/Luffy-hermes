@@ -452,13 +452,26 @@ def agent_messages(agent_id: str, limit: int = 60) -> Optional[List[Dict[str, An
     def _do() -> List[Dict[str, Any]]:
         with _connection() as conn:
             rows = conn.execute(
-                "SELECT role, content, created_at FROM messages WHERE agent_id=%s "
+                "SELECT role, content, meta, created_at FROM messages WHERE agent_id=%s "
                 "ORDER BY created_at DESC, id DESC LIMIT %s",
                 (str(agent_id or DEFAULT_AGENT_ID)[:32], int(limit)),
             ).fetchall()
-        return [
-            {"role": row["role"], "content": row["content"], "ts": _ist_str(row["created_at"])}
-            for row in reversed(rows)
-        ]
+        out = []
+        for row in reversed(rows):
+            meta = row["meta"] if "meta" in row.keys() else None
+            if isinstance(meta, str):
+                try:
+                    meta = json.loads(meta or "{}")
+                except Exception:
+                    meta = {}
+            out.append(
+                {
+                    "role": row["role"],
+                    "content": row["content"],
+                    "ts": _ist_str(row["created_at"]),
+                    "meta": meta or {},
+                }
+            )
+        return out
 
     return _guard("agent_messages", None, _do)
