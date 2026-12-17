@@ -5261,6 +5261,12 @@ def group_messages(group_id: str, limit: int = 40) -> List[Dict[str, Any]]:
     for r in rows[-limit:]:
         reactions = r.get("reactions") if isinstance(r.get("reactions"), dict) else {}
         text = str(r.get("text", ""))
+        if "self-hosted tunnel" in text.lower():
+            # Same notice as the write path: it is a chip, not bubble text.
+            text = "\n".join(
+                line for line in text.splitlines()
+                if not ("self-hosted tunnel" in line.lower() and "offline" in line.lower())
+            ).strip()
         if "NO_RESPONSE" in text:
             text = "\n".join(line for line in text.splitlines() if "NO_RESPONSE" not in line).strip()
         out.append(
