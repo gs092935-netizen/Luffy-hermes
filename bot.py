@@ -524,6 +524,35 @@ except Exception as _fleet_error:  # pragma: no cover - keeps the bot alive with
     FLEET_CORE = None
     LUMIS_CORE_ERRORS.append(f"fleet: {_fleet_error}")
 
+# ---------------------------------------------------------------------------
+# Phase 3: approvals (Ask/Auto/Never + cards + limits), the upgraded encrypted
+# vault and personal API keys. All the logic lives in lumis_core; this block only
+# wires it in and swaps the SQLite vault for the durable one, keeping every key.
+# ---------------------------------------------------------------------------
+PHASE3_API: Any = None
+try:
+    from lumis_core.phase3_api import Phase3API
+
+    _legacy_vault = LUMIS_VAULT
+    PHASE3_API = Phase3API()
+    try:
+        if _legacy_vault is not None:
+            _migrated = PHASE3_API.vault.migrate_from(_legacy_vault)
+            if _migrated:
+                log.info("vault: migrated %d key(s) into the durable store", _migrated)
+    except Exception as _migrate_error:
+        LUMIS_CORE_ERRORS.append(f"vault-migrate: {_migrate_error}")
+    LUMIS_VAULT = PHASE3_API.vault
+    for _holder in (LUMIS_ROUTER, LUMIS_CLOUD_BROWSER):
+        try:
+            if _holder is not None and getattr(_holder, "vault", None) is not None:
+                _holder.vault = LUMIS_VAULT
+        except Exception:
+            pass
+except Exception as _phase3_error:
+    LUMIS_CORE_ERRORS.append(f"phase3: {_phase3_error}")
+
+
 try:
     from lumis_core.humanizer import HUMAN_SYSTEM_PROMPT, clean_ai_slop
 except Exception as _humanizer_error:  # pragma: no cover - keeps the bot alive without the module
@@ -3225,6 +3254,8 @@ AGENT_TOOLS: List[Dict[str, Any]] = [
     {"type": "function", "function": {"name": "vault_read", "description": "Read note from Obsidian vault.", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}},
     {"type": "function", "function": {"name": "vault_write", "description": "Write/append Markdown note in Obsidian vault (raw/, wiki/, daily/, projects/).", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}, "mode": {"type": "string", "enum": ["overwrite", "append"], "default": "overwrite"}}, "required": ["path", "content"]}}},
     {"type": "function", "function": {"name": "vault_search", "description": "Search Obsidian vault notes.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "folder": {"type": "string", "default": ""}}, "required": ["query"]}}},
+    {"type": "function", "function": {"name": "request_secret", "description": "Ask the user for a credential (API key, website login, card, contact, TOTP). A card appears in the app; the user fills it into the encrypted vault and you only ever learn that it is saved. Never ask for secrets in chat.", "parameters": {"type": "object", "properties": {"name": {"type": "string", "description": "What the secret is called, e.g. OPENAI_API_KEY or 'Netflix login'"}, "kind": {"type": "string", "enum": ["api_key", "login", "command", "card", "contact", "otp"], "default": "api_key"}, "why": {"type": "string", "description": "One line on why it is needed"}}, "required": ["name"]}}},
+    {"type": "function", "function": {"name": "use_secret", "description": "Check that a saved vault secret may be used by this bot and mark it used. Returns metadata only, never the value.", "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}}},
     {"type": "function", "function": {"name": "page_publish", "description": "Rakazo Pages: publish a live shareable mobile HTML dashboard/report on Render.", "parameters": {"type": "object", "properties": {"slug": {"type": "string"}, "title": {"type": "string"}, "html_body": {"type": "string"}}, "required": ["slug", "title", "html_body"]}}},
     {"type": "function", "function": {"name": "studio_page", "description": "Studio Pages: publish a shareable HTML page anyone with the link can open (/p/<slug>).", "parameters": {"type": "object", "properties": {"title": {"type": "string"}, "body": {"type": "string", "description": "HTML body or full HTML document"}, "slug": {"type": "string"}}, "required": ["title", "body"]}}},
     {"type": "function", "function": {"name": "studio_table", "description": "Studio Collections: create a table (or add a row to an existing one) that the user can edit in Studio.", "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "fields": {"type": "string", "description": "Comma separated columns, e.g. 'name, company, email'"}, "row": {"type": "string", "description": "Optional JSON object of column values"}}, "required": ["name"]}}},
@@ -3621,6 +3652,21 @@ def execute_tool(
                 audit_log(chat_id, "security:hard_deny", f"Blocked {tool_name}: {pat}")
                 return f"BLOCKED by Hard Deny List: destructive command pattern `{pat}` is permanently forbidden."
 
+    # Phase 3 approval policy: block list, spending limits, Ask/Auto/Never modes.
+    if not bypass_approval and PHASE3_API is not None:
+        try:
+            verdict = PHASE3_API.approvals.gate(tool_name, args, _agent_for_chat(chat_id), user_prompt)
+        except Exception as _gate_error:  # never let the gate break a tool call
+            log.warning("approval gate skipped: %s", redact_secrets(str(_gate_error)))
+            verdict = None
+        if verdict:
+            if verdict.get("action") == "deny":
+                return verdict.get("message") or "Blocked by the approval policy."
+            if verdict.get("action") == "ask":
+                return verdict.get("message") or "Approval required in the app."
+            if verdict.get("action") == "allow":
+                bypass_approval = True
+
     if not bypass_approval:
         risk_reason = is_risky_action(tool_name, args)
         if risk_reason:
@@ -3674,6 +3720,30 @@ def execute_tool(
             return vault_write(str(args.get("path", "")), str(args.get("content", "")), str(args.get("mode", "overwrite")))
         if tool_name == "vault_search":
             return vault_search(str(args.get("query", "")), str(args.get("folder", "")))
+        if tool_name == "request_secret":
+            if PHASE3_API is None:
+                return "Secret requests are unavailable right now."
+            wanted = str(args.get("name", "")).strip()[:80] or "Secret"
+            kind = str(args.get("kind", "api_key")).strip().lower()[:20]
+            why = str(args.get("why", "")).strip()[:300]
+            req = PHASE3_API.vault.request_secret(name=wanted, kind=kind, why=why, agent_id=_agent_for_chat(chat_id))
+            return (
+                f"REQUEST_SECRET:{req['id']} | `{req['name']}` ({req['kind']}). "
+                "A card is waiting in the app: the user fills the value into the encrypted vault and you never see it. "
+                "Tell the user in one line that the card is ready."
+            )
+        if tool_name == "use_secret":
+            if PHASE3_API is None:
+                return "Vault unavailable right now."
+            wanted = str(args.get("name", "")).strip()
+            entry = PHASE3_API.vault.find_by_name(wanted)
+            if not entry:
+                return f"No saved secret named `{wanted}`. Use request_secret to ask for it."
+            check = PHASE3_API.vault.can_use(str(entry.get("id")), _agent_for_chat(chat_id))
+            if not check.get("ok"):
+                return f"`{wanted}` exists but this bot may not use it: {check.get('error')}"
+            view = PHASE3_API.vault.masked(entry)
+            return f"`{view['name']}` ({view['kind_label']}) is available to this bot. The value stays server-side; it is injected where it is needed."
         if tool_name == "page_publish":
             return page_publish(str(args.get("slug", "page")), str(args.get("title", "Luffy Page")), str(args.get("html_body", "")))
         if tool_name == "studio_page":
@@ -5896,6 +5966,9 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(page_html.encode("utf-8"))
             return
 
+        if PHASE3_API is not None and PHASE3_API.handle(self):
+            return
+
         self.send_response(404)
         self.end_headers()
 
@@ -6395,6 +6468,8 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps({"ok": True, "webhook": hook_name}).encode("utf-8"))
             return
+        if PHASE3_API is not None and PHASE3_API.handle(self):
+            return
         self.send_response(404)
         self.end_headers()
 
@@ -6458,6 +6533,45 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             return
         self.send_response(404)
         self.end_headers()
+
+
+def _agent_for_chat(chat_id: str) -> str:
+    """Map a chat key back to the agent id that owns it."""
+    try:
+        for agent in load_agents():
+            if agent_chat_key(agent["id"]) == str(chat_id):
+                return str(agent["id"])
+    except Exception:
+        pass
+    return DEFAULT_AGENT_ID
+
+
+def wire_phase3() -> None:
+    """Connect approvals to the tool runner and the chat log."""
+    if PHASE3_API is None:
+        return
+
+    def _exec(tool_name: str, args: Dict[str, Any], agent_id: str) -> str:
+        return execute_tool(tool_name, args, agent_chat_key(agent_id), bypass_approval=True)
+
+    def _notify(agent_id: str, text: str, meta: Dict[str, Any]) -> None:
+        if LUMIS_DB is not None and LUMIS_DB.enabled():
+            LUMIS_DB.add_message(agent_id, "assistant", text, meta)
+
+    def _llm(messages: List[Dict[str, Any]], model: str) -> Dict[str, Any]:
+        return call_llm(messages, max_tokens=2048)
+
+    def _agents() -> List[Dict[str, Any]]:
+        return [{"id": a["id"], "name": a.get("name") or a["id"]} for a in load_agents()]
+
+    try:
+        PHASE3_API.approvals.set_executor(_exec)
+        PHASE3_API.approvals.set_notifier(_notify)
+        PHASE3_API.approvals.set_risk_hook(is_risky_action)
+        PHASE3_API.set_llm(_llm)
+        PHASE3_API.set_agents(_agents)
+    except Exception as exc:
+        log.warning("phase3 wiring incomplete: %s", redact_secrets(str(exc)))
 
 
 def start_http_server() -> None:
@@ -6676,6 +6790,7 @@ def main() -> None:
             LUMIS_DB.init()
         except Exception as exc:  # never block boot on the database
             log.warning("Postgres init failed, keeping local storage: %s", exc)
+    wire_phase3()
     threading.Thread(target=llm_self_check, daemon=True).start()
     threading.Thread(target=start_http_server, daemon=True).start()
     threading.Thread(target=bootstrap_brain, daemon=True).start()
