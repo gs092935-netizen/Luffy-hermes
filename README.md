@@ -63,3 +63,67 @@ The repository is being migrated in small vertical slices rather than rewritten 
 3. Experience: real-time activity, screenshots, agent takeover and richer mascot states.
 
 Credentials should remain in environment variables or a future encrypted secret adapter. The SQLite foundation deliberately does not expose secrets to the browser.
+
+## Approvals, vault and personal API keys (Phase 3)
+
+Phase 3 adds the three surfaces that make an autonomous bot safe to leave alone.
+Everything lives in `lumis_core/` and is reached through one page, `/control`
+(`/control?key=<DASHBOARD_KEY>`), also linked from the app chat and the settings
+vault sheet.
+
+### Approvals — `lumis_core/approvals.py`
+
+- Three modes: **Ask** (risky work parks a card in the chat), **Auto** (runs on
+  its own inside the limits) and **Never** (risky work is refused).
+- Every tool call passes `ApprovalCenter.gate()` inside `execute_tool`. It answers
+  `allow`, `ask` (a pending card) or `deny` (block list or spending limit).
+- Inline cards in the app chat: **Allow once**, **Always** (adds `tool:<name>` to
+  the allow list) and **Deny**.
+- Allow/block patterns: `tool:web_search`, `action:gmail_send`, `domain:groq.com`.
+- Spending limits: per action and per day, in any currency. An amount above a
+  limit stops the call before anything is paid; approved amounts land in a daily
+  ledger shown as "spent today".
+
+### Vault — `lumis_core/secret_vault.py`
+
+Six kinds: API key, website login, command credential, card, contact and
+one-time-password seed. Values are Fernet-encrypted with a key derived from
+`DASHBOARD_KEY` and stored in Postgres, so they survive a deploy. The browser and
+the model only ever see a masked preview (`gsk_••••cdef`, `•••• 1111`); TOTP
+codes are generated server-side. Each entry has a per-bot access list, and a bot
+that is not on it cannot use the secret. `request_secret` lets a bot ask for a
+credential: a card appears in the app, the user types the value, and the bot only
+learns that it is saved. Existing SQLite vault entries are migrated on boot and
+nothing is deleted.
+
+### Personal API keys and `/api/v1` — `lumis_core/api_keys.py`
+
+Keys look like `lfy_sk_…`, are stored as SHA-256 hashes and are shown once. The
+OpenAI-compatible surface is `GET /api/v1/models` and
+`POST /api/v1/chat/completions` (streaming or not), authenticated with
+`Authorization: Bearer lfy_sk_…`.
+
+```bash
+curl https://<app>/api/v1/chat/completions \
+  -H "Authorization: Bearer lfy_sk_..." \
+  -H "Content-Type: application/json" \
+  -d '{"model":"luffy","messages":[{"role":"user","content":"status?"}]}'
+```
+
+### Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/p3/overview` | counts for all three surfaces |
+| GET | `/api/p3/approvals` | policy, pending cards, history |
+| POST | `/api/p3/approvals/decide` | `allow_once` / `always` / `deny` |
+| GET/POST | `/api/p3/policy` | mode, allow/block lists, limits |
+| GET | `/api/p3/vault` | masked entries and secret requests |
+| POST | `/api/p3/vault/save`, `/delete`, `/use`, `/totp` | vault operations |
+| POST | `/api/p3/secret-requests/resolve`, `/cancel` | fill a bot's request |
+| GET/POST | `/api/p3/keys`, `/keys/create`, `/keys/revoke` | personal API keys |
+| GET/POST | `/api/v1/models`, `/api/v1/chat/completions` | OpenAI-compatible |
+
+Storage: `lumis_core/phase3_db.py` writes whole JSON documents to Postgres when
+`DATABASE_URL` is reachable and falls back to the local SQLite file, so a laptop
+run works without Neon. Tests: `python3 tests/test_phase3.py`.
