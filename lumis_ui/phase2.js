@@ -236,7 +236,42 @@
   function loadRuns() {
     return api('/api/v2/runs').then(function (d) {
       state.runs = (d && d.runs) || [];
-      if (state.open && state.tab === 'work') { renderBody(); }
+      if (!state.open || state.tab !== 'work') { return; }
+      var wrap = document.getElementById('p2-runs');
+      var bot = currentBot();
+      if (wrap && bot) { renderRunsInto(wrap, bot); }
+    });
+  }
+
+  /* Runs are painted on their own so a refresh never rebuilds the textarea
+     the user may be typing in. */
+  function renderRunsInto(wrap, bot) {
+    wrap.innerHTML = '';
+    var mine = (state.runs || []).filter(function (r) { return r.bot === bot.id; });
+    if (!mine.length) {
+      wrap.appendChild(hint('No background runs yet. Ask ' + bot.name + ' to run something in the background.'));
+      return;
+    }
+    mine.slice().reverse().forEach(function (run) {
+      var row = document.createElement('div');
+      row.className = 'p2-row';
+      var grow = document.createElement('div');
+      grow.className = 'grow';
+      var title = document.createElement('div');
+      title.className = 'title';
+      title.textContent = run.name || run.goal || run.id;
+      var sub = document.createElement('div');
+      sub.className = 'sub';
+      sub.textContent = (run.result || run.error || run.goal || '').slice(0, 140);
+      grow.appendChild(title);
+      grow.appendChild(sub);
+      var pill = document.createElement('span');
+      var status = String(run.status || '');
+      pill.className = 'p2-pill ' + (status === 'done' ? 'done' : (status === 'failed' ? 'fail' : 'run'));
+      pill.textContent = status;
+      row.appendChild(grow);
+      row.appendChild(pill);
+      wrap.appendChild(row);
     });
   }
 
@@ -599,31 +634,7 @@
     body.appendChild(runsTitle);
     var runsWrap = document.createElement('div');
     runsWrap.id = 'p2-runs';
-    var mine = (state.runs || []).filter(function (r) { return r.bot === bot.id; });
-    if (!mine.length) {
-      runsWrap.appendChild(hint('No background runs yet. Ask ' + bot.name + ' to run something in the background.'));
-    }
-    mine.slice().reverse().forEach(function (run) {
-      var row = document.createElement('div');
-      row.className = 'p2-row';
-      var grow = document.createElement('div');
-      grow.className = 'grow';
-      var title = document.createElement('div');
-      title.className = 'title';
-      title.textContent = run.name || run.goal || run.id;
-      var sub = document.createElement('div');
-      sub.className = 'sub';
-      sub.textContent = (run.result || run.error || run.goal || '').slice(0, 140);
-      grow.appendChild(title);
-      grow.appendChild(sub);
-      var pill = document.createElement('span');
-      var status = String(run.status || '');
-      pill.className = 'p2-pill ' + (status === 'done' ? 'done' : (status === 'failed' ? 'fail' : 'run'));
-      pill.textContent = status;
-      row.appendChild(grow);
-      row.appendChild(pill);
-      runsWrap.appendChild(row);
-    });
+    renderRunsInto(runsWrap, bot);
     body.appendChild(runsWrap);
 
     var refresh = document.createElement('button');
@@ -632,8 +643,10 @@
     refresh.addEventListener('click', function () { loadRuns(); });
     body.appendChild(refresh);
 
+    var dirty = false;
+    area.addEventListener('input', function () { dirty = true; });
     api('/api/v2/bots/' + encodeURIComponent(bot.id) + '/scratch').then(function (d) {
-      if (d && d.work) { area.value = d.work.text || ''; }
+      if (d && d.work && !dirty) { area.value = d.work.text || ''; }
     });
     loadRuns();
   }
