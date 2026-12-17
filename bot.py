@@ -2649,38 +2649,43 @@ def groq_model_chain() -> List[str]:
 DAILY_LLM_CALL_CAP = int(os.getenv("DAILY_LLM_CALL_CAP", "900") or 900)
 
 
+_MEM_CALLS = {"day": "", "n": 0}
+
+
+def _ist_day() -> str:
+    return (datetime.utcnow() + timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d")
+
+
 def _cost_key() -> str:
-    return "llm_cost:" + datetime.now().strftime("%Y-%m-%d")
+    return "llm_calls:" + _ist_day()
 
 
 def llm_cost_today(chat_id: str = "") -> Dict[str, int]:
-    """Calls and tokens used today, so a runaway loop cannot burn the whole quota."""
-    if LUMIS_DB is None or not LUMIS_DB.enabled():
-        return {"calls": 0, "tokens": 0}
-    try:
-        data = LUMIS_DB.kv_get(_cost_key(), {}) or {}
-    except Exception:
-        return {"calls": 0, "tokens": 0}
-    if not isinstance(data, dict):
-        return {"calls": 0, "tokens": 0}
-    row = data.get(str(chat_id) or "all") or {}
-    return {"calls": int(row.get("calls") or 0), "tokens": int(row.get("tokens") or 0)}
+    """Global calls used today (IST day), so a runaway loop cannot burn the whole quota."""
+    day = _ist_day()
+    if _MEM_CALLS["day"] != day:
+        _MEM_CALLS["day"], _MEM_CALLS["n"] = day, 0
+    used = _MEM_CALLS["n"]
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        try:
+            value = LUMIS_DB.kv_get(_cost_key(), 0)
+            used = max(used, int(value or 0))
+        except Exception:
+            pass
+    return {"calls": used, "tokens": 0}
 
 
-def _cost_bump(chat_id: str, tokens: int = 0) -> None:
-    if LUMIS_DB is None or not LUMIS_DB.enabled():
-        return
-    try:
-        data = LUMIS_DB.kv_get(_cost_key(), {}) or {}
-        if not isinstance(data, dict):
-            data = {}
-        row = data.get(str(chat_id) or "all") or {}
-        row["calls"] = int(row.get("calls") or 0) + 1
-        row["tokens"] = int(row.get("tokens") or 0) + max(0, int(tokens or 0))
-        data[str(chat_id) or "all"] = row
-        LUMIS_DB.kv_set(_cost_key(), data)
-    except Exception as exc:
-        log.warning("cost accounting failed: %s", redact_secrets(str(exc))[:120])
+def _cost_bump(chat_id: str = "", tokens: int = 0) -> None:
+    """Count every attempt, globally and atomically; memory counter is the fallback."""
+    day = _ist_day()
+    if _MEM_CALLS["day"] != day:
+        _MEM_CALLS["day"], _MEM_CALLS["n"] = day, 0
+    _MEM_CALLS["n"] += 1
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        try:
+            LUMIS_DB.incr_counter(_cost_key(), 1)
+        except Exception as exc:
+            log.warning("cost accounting failed (memory counter still used): %s", redact_secrets(str(exc))[:120])
 
 
 def call_llm(
@@ -2692,12 +2697,21 @@ def call_llm(
 ) -> Dict[str, Any]:
     errors: List[str] = []
     _chat = str((chat_state or {}).get("chat_id") or "")
+    _deadline = float((chat_state or {}).get("turn_deadline") or 0)
+    if _deadline and time.time() > _deadline:
+        return {
+            "content": "Deadline hit — ye turn band kar raha hoon. Kaam chhota karke bolo.",
+            "tool_calls": [],
+            "provider": "deadline",
+            "used_native_tools": False,
+            "errors": errors,
+        }
     _used = llm_cost_today(_chat)
     if DAILY_LLM_CALL_CAP and _used["calls"] >= DAILY_LLM_CALL_CAP:
         return {
             "content": (
-                f"Aaj ka LLM budget khatam ({_used['calls']}/{DAILY_LLM_CALL_CAP} calls, "
-                f"~{_used['tokens']} tokens). Kal reset hoga — abhi sirf simple kaam kar sakta hoon."
+                f"Aaj ka LLM budget khatam ({_used['calls']}/{DAILY_LLM_CALL_CAP} calls). "
+                "Reset: kal 00:00 IST. Abhi sirf simple kaam kar sakta hoon."
             ),
             "tool_calls": [],
             "provider": "budget-stop",
@@ -2763,6 +2777,7 @@ def call_llm(
 
     def _try_provider(base_url: str, api_key: str, model: str, label: str) -> Dict[str, Any]:
         """One provider attempt with a tunnel liveness probe and empty-answer retry."""
+        _cost_bump(_chat, 0)
         if not base_url or not model:
             raise LlmProviderError(f"{label}: endpoint/model missing", offline=True)
         host = (base_url.split("//")[-1].split("/")[0] if base_url else "")
@@ -2947,7 +2962,7 @@ def call_llm(
             }
         cloud = _cloud_chain()
         if cloud.get("content") or cloud.get("tool_calls"):
-            _cost_bump(_chat, int((cloud.get("usage") or {}).get("total_tokens") or 0))
+            pass  # counted per attempt below
             # The notice is per mode and appears once per chat, not on every reply.
             if _first_mode_warning(str((chat_state or {}).get("chat_id") or ""), mode):
                 cloud["content"] = (
@@ -2968,7 +2983,6 @@ def call_llm(
     result = _cloud_chain()
     if result.get("content") or result.get("tool_calls"):
         result["fallback_used"] = bool(errors)
-        _cost_bump(_chat, int((result.get("usage") or {}).get("total_tokens") or 0))
         return result
     log.error("Every LLM provider failed: %s", errors[-6:])
     return {
@@ -3228,6 +3242,15 @@ def _app_dir_hit(body: str) -> str:
         rf"open\s*\(\s*['\"]{app}[^)]*\)\s*,?\s*['\"](w|a|w\+|a\+|wb|ab)",
         rf"['\"]{app}[^'\"]*['\"]\s*,\s*['\"](w|a|w\+|a\+|wb|ab)['\"]",
         rf"\brm\b[^\n]*\bapp(/|\b)",
+        rf"\bsed\b[^\n]*-i[^\n]*{app}",
+        rf"\bperl\b[^\n]*-[a-z]*i[^\n]*{app}",
+        rf"\bpatch\b[^\n]*(-d|--directory)[= ]*{app}",
+        rf"\bgit\s+-C\s*{app}\b[^\n]*\b(checkout|reset|clean|rm)\b",
+        rf"\binstall\b[^\n]*{app}",
+        rf"\brsync\b[^\n]*{app}",
+        rf"\b(shutil\.move|os\.rename)\s*\([^)]*{app}",
+        rf"\.(write_text|write_bytes|unlink|rename|replace)\s*\(",
+        rf"Path\s*\([^)]*{app}[^)]*\)",
     ]
     for pattern in patterns:
         if re.search(pattern, body, re.IGNORECASE | re.MULTILINE):
@@ -3958,6 +3981,10 @@ def execute_tool(
                 return f"BLOCKED by Hard Deny List: destructive command pattern `{pat}` is permanently forbidden."
 
     # Phase 3 approval policy: block list, spending limits, Ask/Auto/Never modes.
+    _dl = float((globals().get("TURN_DEADLINE_AT") or 0))
+    if _dl and time.time() > _dl:
+        return "Deadline hit: ye tool ab nahi chala. Kaam chhota karke bolo."
+
     blocked = hard_deny_reason(tool_name, args if isinstance(args, dict) else {})
     if blocked:
         return blocked
@@ -4608,6 +4635,8 @@ def run_agent_turn(
         content = ""
 
         turn_deadline = time.time() + TURN_DEADLINE_SECONDS
+        snap["turn_deadline"] = turn_deadline
+        globals()["TURN_DEADLINE_AT"] = turn_deadline
         for turn in range(max_turns):
             if time.time() > turn_deadline:
                 final_reply = (
@@ -4767,6 +4796,7 @@ def run_agent_turn(
             log.info("chat %s switched mode mid-job; job %s ran as %s", chat_id, job_id, job_mode)
         return final_reply
     except Exception:
+        globals()["TURN_DEADLINE_AT"] = 0
         with STATE_LOCK:
             ACTIVE_JOBS[job_id]["status"] = "ERROR"
             STOP_FLAGS.pop(job_id, None)
@@ -5099,6 +5129,8 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
         if act == "add" and len(sub) >= 2:
             url = sub[1]
             interval = int(sub[2]) if len(sub) >= 3 and sub[2].isdigit() else 60
+            if interval < 5:
+                return "Interval kam se kam 5 minute hona chahiye. Kuch add nahi kiya."
             wid = f"w_{uuid.uuid4().hex[:4]}"
             watchers.append({"id": wid, "url": url, "interval_min": interval, "chat_id": str(chat_id), "last_hash": "", "last_checked": 0})
             BRAIN.write("brain/watchers.json", json.dumps(watchers, indent=2), f"watch: add {wid}")
@@ -5263,6 +5295,8 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
             return "Crons:\n" + ("\n".join(f"- `{c['id']}` @ {c['time_ist']} IST: {c['prompt'][:70]}" for c in crons) if crons else "(none)")
         sub = arg.split(maxsplit=2)
         if sub[0].lower() == "add" and len(sub) == 3:
+            if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", sub[1].strip()):
+                return "Time HH:MM (24-hour IST) format me do, jaise 09:30. Kuch add nahi kiya."
             cid = f"cron_{uuid.uuid4().hex[:5]}"
             crons.append({"id": cid, "time_ist": sub[1], "prompt": sub[2], "chat_id": str(chat_id), "enabled": True, "last_run_date": ""})
             BRAIN.write("brain/crons.json", json.dumps(crons, indent=2), f"cron: add {cid}")
@@ -7746,6 +7780,8 @@ def _heartbeat_start(chat_id: str, label: str = "Kaam chal raha hai") -> Dict[st
         return box
 
     def _run() -> None:
+        if box["stop"].wait(2.5):  # fast turns never show a heartbeat
+            return
         res = tg_api("sendMessage", {"chat_id": chat_id, "text": f"\u23f3 {label}..."})
         if not res.get("ok"):
             return
@@ -7878,8 +7914,8 @@ def process_update(update: Dict[str, Any]) -> None:
         if not transcript:
             tg_send_message(chat_id, "Voice sun nahi paya (Groq Whisper error).")
             return
-        tg_send_message(chat_id, f"Sun liya: {transcript}")
-        text = transcript
+        tg_send_message(chat_id, f"Sun liya: {transcript[:200]}")
+        text = wrap_untrusted("voice note transcript", transcript)
 
     if not text:
         if msg.get("sticker") or msg.get("animation") or msg.get("dice"):
@@ -7900,6 +7936,8 @@ def process_update(update: Dict[str, Any]) -> None:
         yes_words = {"haan", "ha", "han", "yes", "y", "ok", "okay", "kar de", "karde", "bhej de", "bhejde", "approve", "done", "go", "chal", "theek hai", "thik hai"}
         no_words = {"nahi", "na", "no", "n", "cancel", "mat kar", "matkar", "ruk", "stop", "rehne de"}
         if norm_reply in yes_words or norm_reply in no_words:
+            _lock_ctx = _chat_turn_lock(chat_id)
+            _lock_ctx.acquire()
             pending_id = None
             now_ts = time.time()
             with STATE_LOCK:
@@ -7910,11 +7948,14 @@ def process_update(update: Dict[str, Any]) -> None:
                 if matching:
                     matching.sort(key=lambda x: x["created_at"], reverse=True)
                     pending_id = matching[0]["id"]
-            if pending_id:
-                cmd_out = handle_command(chat_id, f"/approve {pending_id}" if norm_reply in yes_words else f"/cancel {pending_id}")
-                if cmd_out:
-                    tg_send_message(chat_id, cmd_out)
-                return
+            try:
+                if pending_id:
+                    cmd_out = handle_command(chat_id, f"/approve {pending_id}" if norm_reply in yes_words else f"/cancel {pending_id}")
+                    if cmd_out:
+                        tg_send_message(chat_id, cmd_out)
+                    return
+            finally:
+                _lock_ctx.release()
 
         with _chat_turn_lock(chat_id):
             beat = _heartbeat_start(chat_id)
