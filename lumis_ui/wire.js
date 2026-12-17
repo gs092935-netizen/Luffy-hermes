@@ -401,10 +401,14 @@
   /* Search + export live behind the design's own ⋯ button, so the header keeps
      exactly the elements it shipped with. */
   function chatMenu(handlers) {
-    var btn = document.querySelector('[aria-label="More options"]');
-    if (!btn || btn.getAttribute('data-menu-wired')) { return; }
-    btn.setAttribute('data-menu-wired', '1');
-    btn.addEventListener('click', function (e) {
+    if (document.documentElement.getAttribute('data-chat-menu')) { return; }
+    document.documentElement.setAttribute('data-chat-menu', '1');
+    /* The design's own click handler sits on the button and would navigate to
+       settings first, so the menu is caught at the document in the capture
+       phase, before the button ever sees the click. */
+    document.addEventListener('click', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('[aria-label="More options"]') : null;
+      if (!el) { return; }
       e.preventDefault();
       e.stopPropagation();
       actionSheet([
