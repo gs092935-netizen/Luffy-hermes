@@ -168,6 +168,7 @@ APP_HTML_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.ht
 DESIGN_DIR = os.path.dirname(os.path.abspath(__file__))
 DESIGN_SCREENS = {
     "chat": "design_chat_voice.html",
+    "group": "design_chat_voice.html",
     "profile": "design_profile.html",
     "edit": "design_edit_bot.html",
     "apps": "design_connect_apps.html",
@@ -4815,6 +4816,133 @@ def composio_connected_slugs() -> Dict[str, bool]:
     return out
 
 
+GROUPS_SETTING_KEY = "lumis_groups"
+
+
+def load_groups() -> List[Dict[str, Any]]:
+    raw = app_setting_get(GROUPS_SETTING_KEY, [])
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw or "[]")
+        except Exception:
+            raw = []
+    return [g for g in raw if isinstance(g, dict)] if isinstance(raw, list) else []
+
+
+def save_groups(groups: List[Dict[str, Any]]) -> bool:
+    return app_setting_set(GROUPS_SETTING_KEY, groups)
+
+
+def groups_payload() -> Dict[str, Any]:
+    agents = {a["id"]: a for a in load_agents()}
+    out: List[Dict[str, Any]] = []
+    for g in load_groups():
+        members = [
+            {"id": mid, "name": str((agents.get(mid) or {}).get("name", mid)), "mascot_id": str((agents.get(mid) or {}).get("mascot_id", ""))}
+            for mid in (g.get("agent_ids") or []) if mid in agents
+        ]
+        out.append({
+            "id": str(g.get("id", "")),
+            "name": str(g.get("name", "")),
+            "agent_ids": [m["id"] for m in members],
+            "members": members,
+            "created_ts": str(g.get("created_ts", "")),
+        })
+    return {"ok": True, "groups": out}
+
+
+def group_create(name: str, agent_ids: List[str]) -> Dict[str, Any]:
+    clean = [re.sub(r"[^a-z0-9_-]", "", str(a).lower())[:32] for a in (agent_ids or [])]
+    known = {a["id"] for a in load_agents()}
+    members = [a for a in dict.fromkeys(clean) if a in known]
+    if not name:
+        return {"ok": False, "error": "Group ka naam chahiye"}
+    if len(members) < 2:
+        return {"ok": False, "error": "Kam se kam do agent chuno"}
+    groups = load_groups()
+    gid = "grp-" + uuid.uuid4().hex[:8]
+    groups.append({"id": gid, "name": name[:40], "agent_ids": members, "created_ts": now_ist_str()})
+    save_groups(groups)
+    audit_log("groups", "group:create", f"{gid} {name[:40]} ({len(members)} agents)")
+    payload = groups_payload()
+    payload["group"] = next((g for g in payload["groups"] if g["id"] == gid), None)
+    return payload
+
+
+def group_messages(group_id: str, limit: int = 40) -> List[Dict[str, str]]:
+    rows: List[Dict[str, str]] = []
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        for r in (LUMIS_DB.agent_messages(group_id, limit) or []):
+            rows.append({"role": str(r.get("role", "")), "text": str(r.get("content", "")), "ts": str(r.get("ts", ""))})
+    return rows
+
+
+def group_reply(group: Dict[str, Any], agent: Dict[str, Any], transcript: str) -> str:
+    """One in-character group turn for a single agent."""
+    names = ", ".join(m["name"] for m in group["members"])
+    prompt = (
+        f"Ye ek group chat hai. Group ka naam: {group['name']}. Members: {names}.\n"
+        f"Ab tak ki baat:\n{transcript}\n\n"
+        f"Ab tum {agent.get('name', 'agent')} ho. Is group me 1-2 chhoti lines ka apna reply do "
+        "(Hinglish, Roman script). Sirf apna message likho, apne naam ka prefix mat lagao. "
+        "Zaroorat ho to doosre member ko naam se address karo."
+    )
+    chat_id = ("grp-" + str(group["id"]) + "-" + str(agent["id"]))[:32]
+    return run_agent_turn(
+        chat_id,
+        prompt,
+        max_turns=1,
+        agent_persona=str(agent.get("persona", "")),
+        agent_name=str(agent.get("name", "")),
+        model_override=str(agent.get("model", "")),
+    )
+
+
+def group_chat(group_id: str, message: str) -> Dict[str, Any]:
+    """Boss ka message -> group ke agents baari-baari reply karte hain (max 4 turns)."""
+    groups = load_groups()
+    raw = next((g for g in groups if g.get("id") == group_id), None)
+    if not raw:
+        return {"ok": False, "error": "Group nahi mila"}
+    agents = {a["id"]: a for a in load_agents()}
+    members = [agents[m] for m in (raw.get("agent_ids") or []) if m in agents][:3]
+    if not members:
+        return {"ok": False, "error": "Group me koi agent nahi"}
+    group = {"id": raw["id"], "name": raw.get("name", "Group"), "members": [{"id": m["id"], "name": m.get("name", m["id"])} for m in members]}
+    history = group_messages(group_id, 20)
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        LUMIS_DB.add_message(group_id, "user", message)
+    history.append({"role": "user", "text": message})
+
+    def transcript() -> str:
+        lines = []
+        for h in history[-12:]:
+            who = "Boss" if h["role"] == "user" else h["role"].split(":", 1)[-1]
+            lines.append(f"{who}: {h['text']}")
+        return "\n".join(lines)
+
+    replies: List[Dict[str, str]] = []
+    turns = 0
+    for _round in range(2):
+        for agent in members:
+            if turns >= 4:
+                break
+            turns += 1
+            try:
+                text = (group_reply(group, agent, transcript()) or "").strip()
+            except Exception as exc:
+                log.warning("group turn failed: %s", redact_secrets(str(exc)))
+                text = ""
+            if not text:
+                continue
+            role = ("agent:" + str(agent.get("name", agent["id"])))[:20]
+            history.append({"role": role, "text": text})
+            if LUMIS_DB is not None and LUMIS_DB.enabled():
+                LUMIS_DB.add_message(group_id, role, text)
+            replies.append({"agent_id": agent["id"], "name": str(agent.get("name", agent["id"])), "text": text})
+    return {"ok": True, "replies": replies}
+
+
 VAULT_SEED_KEYS = [
     ("GROQ_API_KEY", "model"),
     ("NVIDIA_API_KEY", "model"),
@@ -5147,6 +5275,25 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(connectors_status(), ensure_ascii=False).encode("utf-8"))
             return
 
+        if parsed.path in ("/api/groups", "/api/group/messages"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            if parsed.path == "/api/groups":
+                payload = groups_payload()
+            else:
+                gid = re.sub(r"[^a-z0-9_-]", "", str((qs.get("group_id") or [""])[0]).lower())[:32]
+                group = next((g for g in groups_payload()["groups"] if g["id"] == gid), None)
+                payload = {"ok": bool(group), "group": group, "messages": group_messages(gid, 60) if group else []}
+            self.send_response(200 if payload.get("ok") else 404)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/api/composio/apps":
             # Booleans only: which Composio apps have a live connected account.
             if not self._check_key(qs):
@@ -5424,6 +5571,35 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path in ("/api/groups", "/api/group/chat"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw_body = self.rfile.read(min(length, 65536)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw_body or "{}")
+            except Exception:
+                body = {}
+            if parsed.path == "/api/groups":
+                name = re.sub(r"\s+", " ", str(body.get("name", "")).strip())[:40]
+                ids = body.get("agent_ids") if isinstance(body.get("agent_ids"), list) else []
+                payload = group_create(name, ids)
+                status = 200 if payload.get("ok") else 400
+            else:
+                gid = re.sub(r"[^a-z0-9_-]", "", str(body.get("group_id", "")).lower())[:32]
+                text = str(body.get("message", "")).strip()[:2000]
+                payload = group_chat(gid, text) if (gid and text) else {"ok": False, "error": "group_id aur message chahiye"}
+                status = 200 if payload.get("ok") else 400
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
         if parsed.path == "/api/vault/seed":
             if not self._check_key(qs):
                 self.send_response(403)
