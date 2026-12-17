@@ -4816,6 +4816,8 @@ def composio_connected_slugs() -> Dict[str, bool]:
     return out
 
 
+HANDOFF_RE = re.compile(r"^HANDOFF\s*(?:->|\u2192|to)\s*([A-Za-z0-9 _.-]{1,32})\s*:\s*(.+)$", re.I)
+
 GROUPS_SETTING_KEY = "lumis_groups"
 
 
@@ -4908,6 +4910,8 @@ def group_reply(group: Dict[str, Any], agent: Dict[str, Any], transcript: str, o
         f"Conversation so far:\n{transcript}\n\n"
         f"You are {agent.get('name', 'agent')}. Reply in one or two short lines, in English. "
         "Write only your message, without a name prefix. Address another member by name when it helps.\n"
+        "If this belongs to another member, add one extra line at the end: "
+        "HANDOFF -> <member name>: <what you are handing over>.\n"
         + silence
     )
     chat_id = ("grp-" + str(group["id"]) + "-" + str(agent["id"]))[:32]
@@ -4957,10 +4961,27 @@ def group_chat(group_id: str, message: str) -> Dict[str, Any]:
             text = ""
         if not text or text.upper().startswith("NO_RESPONSE"):
             continue
-        role = ("agent:" + str(agent.get("name", agent["id"])))[:20]
-        history.append({"role": role, "text": text})
-        group_add_message(group_id, role, text)
-        replies.append({"agent_id": agent["id"], "name": str(agent.get("name", agent["id"])), "text": text})
+        speaker = str(agent.get("name", agent["id"]))
+        handoff_to, handoff_text = "", ""
+        lines = []
+        for line in text.splitlines():
+            match = HANDOFF_RE.match(line.strip())
+            if match and not handoff_to:
+                handoff_to = match.group(1).strip()[:32]
+                handoff_text = match.group(2).strip()
+                continue
+            lines.append(line)
+        body = "\n".join(lines).strip()
+        role = ("agent:" + speaker)[:20]
+        if body:
+            history.append({"role": role, "text": body})
+            group_add_message(group_id, role, body)
+            replies.append({"agent_id": agent["id"], "name": speaker, "text": body})
+        if handoff_to and handoff_text:
+            card_role = ("handoff:" + speaker + "\u2192" + handoff_to)[:20]
+            group_add_message(group_id, card_role, handoff_text)
+            replies.append({"agent_id": agent["id"], "name": speaker, "text": handoff_text,
+                            "handoff": {"from": speaker, "to": handoff_to}})
     return {"ok": True, "replies": replies}
 
 
