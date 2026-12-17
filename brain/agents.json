@@ -9,7 +9,17 @@
       "mascot_id": "mascot-01",
       "created_at": "2026-12-17 00:58 IST",
       "is_default": true
+    },
+    {
+      "id": "scout",
+      "name": "Scout",
+      "persona": "",
+      "model": "",
+      "color": "#8B5CF6",
+      "mascot_id": "mascot-07",
+      "created_at": "2026-12-17 09:58 IST",
+      "is_default": false
     }
   ],
-  "updated_at": "2026-12-17 01:34 IST"
+  "updated_at": "2026-12-17 09:58 IST"
 }
