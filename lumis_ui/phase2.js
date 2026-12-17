@@ -340,8 +340,20 @@
     }
     select.value = s.model || '';
     body.appendChild(select);
+
+    var custom = document.createElement('input');
+    custom.className = 'p2-input';
+    custom.id = 'p2-model-custom';
+    custom.style.marginTop = '8px';
+    custom.placeholder = 'Or type a model id, e.g. groq:openai/gpt-oss-120b';
+    if (s.model && !state.models.some(function (m) { return m.id === s.model; })) {
+      custom.value = s.model;
+    }
+    body.appendChild(custom);
     if (!state.models.length) {
-      body.appendChild(hint('No saved model profiles yet. Add one in Settings > Model provider hub; until then every bot uses the app routing chain.'));
+      body.appendChild(hint('No model list came back from the app. Type a Groq model id to pin this bot to one model.'));
+    } else {
+      body.appendChild(hint('Default follows the app routing chain. A Groq model pins this bot to that model in chat too.'));
     }
 
     body.appendChild(label('Thinking level'));
@@ -401,7 +413,7 @@
       save.disabled = true;
       api('/api/v2/bots/' + encodeURIComponent(bot.id) + '/settings', {
         method: 'POST',
-        body: { model: select.value, thinking: thinking, fallback_models: chosen }
+        body: { model: (custom.value.trim() || select.value), thinking: thinking, fallback_models: chosen }
       }).then(function (d) {
         save.disabled = false;
         if (!d || !d.ok) { toast((d && d.error) || 'Save failed'); return; }
