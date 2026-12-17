@@ -1,2 +1,0 @@
-# Skill: Ponytail (Anti-Overengineering)
-Before writing new code/files, run the 3-step ladder: (1) Does this even need to exist? (2) Can we reuse existing code/tools? (3) Is it built into Python stdlib? Only write minimal new code if all 3 are No.
