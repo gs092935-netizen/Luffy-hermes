@@ -3060,12 +3060,15 @@ def format_automation_receipt(
     target = int(entry.get("target_count") or 0)
     heal_tag = " (Auto-Healed)" if healed else ""
     if receipt:
-        r_target = int(receipt.get("target") or target)
-        found = int(receipt.get("found") or 0)
-        dupes = int(receipt.get("skipped_duplicates") or 0)
-        submitted = int(receipt.get("submitted") or 0)
-        failed = int(receipt.get("failed") or 0)
-        sheet_ok = bool(receipt.get("sheet_updated"))
+        # Scripts name these differently (raw_found / final_appended / ...), so
+        # read both spellings: a wrong key made every receipt look like 0.
+        r_target = int(receipt.get("target") or receipt.get("target_count") or target)
+        found = int(receipt.get("found") or receipt.get("raw_found") or 0)
+        dupes = int(receipt.get("skipped_duplicates") or receipt.get("after_dedupe") and
+                    max(0, int(receipt.get("mx_verified") or found) - int(receipt.get("after_dedupe") or 0)) or 0)
+        submitted = int(receipt.get("submitted") or receipt.get("final_appended") or 0)
+        failed = int(receipt.get("failed") or receipt.get("mx_failed") or 0)
+        sheet_ok = bool(receipt.get("sheet_updated")) or int(receipt.get("sheet_rows_appended") or 0) > 0
         blocked = receipt.get("blocked_reasons") or {}
         dur = receipt.get("duration_sec") or round(elapsed_sec, 1)
         lines = [
@@ -4396,10 +4399,23 @@ def md_to_tg_html(text: str) -> str:
     return s
 
 
+def strip_tunnel_notice(text: str) -> str:
+    """The provider-fallback warning belongs in one status line, not in every reply."""
+    out = []
+    for line in str(text or "").splitlines():
+        low = line.lower()
+        if "self-hosted tunnel" in low and "offline" in low:
+            continue
+        out.append(line)
+    return "\n".join(out).strip()
+
+
 def tg_send_message(chat_id: str, text: str) -> None:
     if not text:
         return
-    text = redact_secrets(text)
+    text = strip_tunnel_notice(redact_secrets(text))
+    if not text:
+        return
     for i in range(0, len(text), 3800):
         chunk = text[i : i + 3800]
         res = tg_api("sendMessage", {"chat_id": chat_id, "text": md_to_tg_html(chunk), "parse_mode": "HTML"})
@@ -4533,7 +4549,7 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
     if cmd == "/uncensored2":
         st["mode"] = "uncensored2"
         _save_custom_endpoints(chat_id, st)
-        return f"Mode -> UNCENSORED 2 (Kaggle: {st['custom2_model']}, saved across restarts).\nPichhle mode ke jobs background mein chalte rahenge (/jobs)."
+        return f"Mode -> UNCENSORED 2 (Colab: {st['custom2_model']}, saved across restarts).\nPichhle mode ke jobs background mein chalte rahenge (/jobs)."
 
     if cmd == "/setcustom":
         toks = arg.split(maxsplit=1)
@@ -5832,6 +5848,23 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
+        if parsed.path.startswith("/api/automation/") and parsed.path.endswith("/summary"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            slug = _auto_slug(parsed.path[len("/api/automation/") : -len("/summary")].strip("/"))
+            entry = load_automations().get(slug) or {}
+            text = format_automation_receipt(slug, entry, entry.get("last_receipt"), "", 0.0)
+            body = json.dumps({"ok": True, "summary": text}, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
             return
 
         if parsed.path == "/api/brief/preview":
