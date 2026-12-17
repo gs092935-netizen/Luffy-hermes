@@ -5193,12 +5193,25 @@ def conv_mark(kind: str, conv_id: str, field: str, value: Any) -> None:
     app_setting_set("conv_state", state)
 
 
-def conv_unread(kind: str, conv_id: str, last_ts: str) -> int:
+def _ts_value(ts: str) -> float:
+    """'2026-12-17 14:43 IST' or '... 14:43:07 IST' -> epoch seconds (minute precision ok)."""
+    raw = str(ts or "").replace(" IST", "").strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+        try:
+            return datetime.strptime(raw, fmt).replace(tzinfo=IST).timestamp()
+        except Exception:
+            continue
+    return 0.0
+
+
+def conv_unread(kind: str, conv_id: str, last_ts: str, last_role: str = "") -> int:
     """Messages that arrived after the last time this conversation was opened."""
     mark = str((conv_state().get(f"{kind}:{conv_id}") or {}).get("last_read") or "")
     if not mark or not last_ts:
         return 0
-    return 1 if str(last_ts) > str(mark) else 0
+    if last_role == "user":
+        return 0
+    return 1 if _ts_value(last_ts) >= _ts_value(mark) else 0
 
 
 def conversations_payload() -> Dict[str, Any]:
@@ -5217,7 +5230,7 @@ def conversations_payload() -> Dict[str, Any]:
             "last_text": stats.get("last_text", ""),
             "last_role": stats.get("last_role", ""),
             "last_ts": stats.get("last_ts", ""),
-            "unread": conv_unread("agent", agent["id"], stats.get("last_ts", "")),
+            "unread": conv_unread("agent", agent["id"], stats.get("last_ts", ""), stats.get("last_role", "")),
             "archived": bool(state.get("archived")),
         })
     for group in load_groups():
@@ -5233,7 +5246,7 @@ def conversations_payload() -> Dict[str, Any]:
             "last_text": str(last.get("text", ""))[:140],
             "last_role": str(last.get("role", "")),
             "last_ts": str(last.get("ts", "")),
-            "unread": conv_unread("group", group["id"], str(last.get("ts", ""))),
+            "unread": conv_unread("group", group["id"], str(last.get("ts", "")), str(last.get("role", ""))),
             "archived": bool(state.get("archived")),
         })
     rows.sort(key=lambda r: str(r.get("last_ts") or ""), reverse=True)
