@@ -6140,6 +6140,31 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(body_bytes)
             return
 
+        if parsed.path == "/api/approval-policy":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            wanted = ((qs.get("mode") or [""])[0] or "").strip().lower()
+            out: Dict[str, Any] = {"ok": False}
+            if PHASE3_API is None:
+                out["error"] = "approvals unavailable"
+            else:
+                try:
+                    if wanted:
+                        PHASE3_API.approvals.save_policy({"mode": wanted})
+                    out = {"ok": True, "policy": PHASE3_API.approvals.policy()}
+                except Exception as exc:
+                    out["error"] = redact_secrets(str(exc))[:200]
+            body_bytes = json.dumps(out, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body_bytes)
+            return
+
         if parsed.path == "/api/composio/accounts":
             if not self._check_key(qs):
                 self.send_response(403)
