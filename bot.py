@@ -4554,8 +4554,12 @@ def scheduler_loop() -> None:
                     BRAIN.write("brain/proactive_state.json", json.dumps(pstate, indent=2), "proactive: slot")
                     if hhmm == "09:30":
                         p_prompt = (
-                            "Proactive morning check-in for Vikram in crisp Hinglish (max 5 lines): "
-                            "summarize active routines/goals from memory & crons, and suggest 1 concrete high-leverage action to kick off today."
+                            "Morning check-in for Vikram, max 5 lines, in English. "
+                            "First read brain/automations/registry.json and use ONLY the real numbers from each "
+                            "automation's last_receipt (final_appended / target_count, status, reason, steps). "
+                            "Report each scheduled automation as it actually went: if final_appended is 0 or status "
+                            "is failed/not_implemented, say plainly that the run produced nothing and give its reason. "
+                            "Never claim or imply work that the receipts do not show. Then give 1 concrete next action."
                         )
                     else:
                         p_prompt = (
