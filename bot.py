@@ -2628,6 +2628,17 @@ def call_llm(
                     log.warning("Agent profile %s failed, using fallback chain: %s", preferred_profile, redact_secrets(str(exc))[:160])
         # 0b) This bot's own fallback models, in the order the user set them.
         for fallback_id in (chat_state or {}).get("model_fallbacks") or []:
+            fallback_id = str(fallback_id)
+            if fallback_id.startswith("groq:"):
+                # A pinned Groq model: same key, that model, no saved profile needed.
+                gmodel = fallback_id.split(":", 1)[1]
+                gkey = _vault_secret("GROQ_API_KEY") or GROQ_API_KEY
+                if gkey and gmodel:
+                    try:
+                        return _try_provider(GROQ_BASE_URL, gkey, gmodel, f"groq:{gmodel}")
+                    except Exception as exc:
+                        errors.append(f"groq:{gmodel}: {redact_secrets(str(exc))[:200]}")
+                continue
             for profile in _saved_profiles():
                 if str(profile.get("id", "")) != str(fallback_id):
                     continue
@@ -6776,6 +6787,7 @@ try:
             run_turn=run_agent_turn,
             add_message=(LUMIS_DB.add_message if LUMIS_DB is not None else None),
             profiles=lumis_router_profiles,
+            groq_models=groq_model_chain,
             mascots=lambda: mascots_payload().get("mascots", []),
             palette=AGENT_PALETTE,
             log=log,
