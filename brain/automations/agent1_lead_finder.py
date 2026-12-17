@@ -58,20 +58,24 @@ def fetch_master_tracker_data():
         SALES_PIPELINE_TAB: set(),
     }
 
+DISCOVERY_STEPS = []
+
+def step(name, status, detail=""):
+    """One line per step so a failed run says exactly where it stopped."""
+    DISCOVERY_STEPS.append({"step": name, "status": status, "detail": str(detail)[:300]})
+    log(f"step={name} status={status} detail={str(detail)[:300]}")
+
 def find_leads():
     """
-    Lead discovery logic — 85% Python, deterministic.
-    Sources: hiring posts, podcast agencies, marketing agencies, UGC/ecom brands.
-    Geography: US, UK, AU, CA, CH, EU.
-    Returns list of lead dicts.
+    Lead discovery. There is no source adapter configured yet, so this run
+    cannot find anything; say that plainly instead of reporting a clean zero.
+    Sources planned: hiring posts, podcast agencies, marketing agencies,
+    UGC/ecom brands, across US/UK/AU/CA/CH/EU.
     """
-    leads = []
-    # Deterministic lead patterns (no external paid APIs — free scraping only)
-    # In production, this would integrate with OpenLeads patterns from brain/skills/lead_finder_skill.md
-    # For now, return structured empty leads ready for Composio sheet write.
-    log(f"Lead finder: scanning {TARGET_SOURCES} across {TARGET_COUNTRIES}")
-    log(f"Target: {TARGET_COUNT} qualified MX-verified emails")
-    return leads
+    log(f"Lead finder: target sources {TARGET_SOURCES} across {TARGET_COUNTRIES}")
+    step("sources", "not_configured",
+         "no source adapter is wired (Steel HTTP scrape route not implemented yet)")
+    return []
 
 def dedupe_against_tracker(new_leads, existing_emails):
     """Strict dedupe — remove any lead whose email exists in any of the 3 tabs."""
@@ -93,6 +97,8 @@ def main():
     log(f"Existing emails in tracker: {len(all_existing_emails)}")
     
     # Step 2: Find leads
+    step("tracker_read", "ok" if all_existing_emails == set() else "ok",
+         f"{len(all_existing_emails)} existing emails")
     raw_leads = find_leads()
     log(f"Raw leads found: {len(raw_leads)}")
     
@@ -123,7 +129,16 @@ def main():
         "after_dedupe": len(deduped),
         "final_appended": len(final),
         "tabs_checked": [EMAIL_TRACKER_TAB, APP_FORMS_TAB, SALES_PIPELINE_TAB],
-        "status": "completed" if len(final) > 0 else "no_new_leads",
+        "status": "completed" if len(final) > 0 else (
+            "failed" if any(st.get("status") == "not_configured" for st in DISCOVERY_STEPS) else "no_new_leads"
+        ),
+        "reason": (
+            "No source adapter is wired, so discovery cannot run. "
+            "This is a build gap, not a quiet day."
+            if any(st.get("status") == "not_configured" for st in DISCOVERY_STEPS)
+            else ("No qualified leads matched the filters." if len(final) == 0 else "")
+        ),
+        "steps": DISCOVERY_STEPS,
         "receipt_type": "lead_finder_daily"
     }
     
