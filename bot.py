@@ -3816,7 +3816,12 @@ def execute_tool(
                 target = next(iter(ALLOWED_USERS), "") or target
             if not target:
                 return "telegram_send: koi telegram chat id nahi mila."
-            tg_send_message(target, body)
+            if ALLOWED_USERS and target not in ALLOWED_USERS:
+                return f"telegram_send: chat {target} allowlist me nahi hai, kuch nahi bheja."
+            if not tg_send_message(target, body):
+                return f"telegram_send FAILED (chat {target}) — message nahi gaya. User ko sach batao, dobara mat bolna ki bhej diya."
+            with STATE_LOCK:
+                TOOL_SENT_TEXT[str(chat_id)] = body
             return f"Telegram message bhej diya (chat {target})."
 
         if tool_name == "web_search":
@@ -4197,6 +4202,9 @@ def parse_text_tool_calls(text: str) -> Tuple[str, List[Dict[str, Any]]]:
     return clean, extracted
 
 
+TOOL_SENT_TEXT: Dict[str, str] = {}
+
+
 def _strip_echo(reply: str, hist: List[Dict[str, str]]) -> str:
     """Models sometimes repeat the last assistant turn before answering. Drop that copy."""
     text = str(reply or "").strip()
@@ -4225,8 +4233,7 @@ def chat_history_for_model(chat_id: str, agent_id: str, current_text: str, windo
             log.warning("history read failed for %s: %s", agent_id, redact_secrets(str(exc))[:120])
             rows = []
     if not rows:
-        with STATE_LOCK:
-            fallback = list(get_chat_state(chat_id).get("shared_history") or [])
+        fallback = list(get_chat_state(chat_id).get("shared_history") or [])
         return fallback[-window:], ""
     if rows and rows[-1].get("role") == "user" and str(rows[-1].get("content") or "").strip() == str(current_text or "").strip():
         rows = rows[:-1]
@@ -4310,6 +4317,7 @@ def run_agent_turn(
         log.info("%s request routed to the main model (tool-capable)", job_mode)
         job_mode = "censored"
         snap["mode"] = "censored"
+        snap["routed_to_main"] = True
     job_id = uuid.uuid4().hex[:5]
     stop_ev = threading.Event()
 
@@ -4482,8 +4490,14 @@ def run_agent_turn(
                     final_reply = "Max tool turns reached — upar ka kaam save ho gaya hai, agla step bolo."
 
         final_reply = _strip_echo(final_reply, hist_msgs)
+        with STATE_LOCK:
+            sent_text = TOOL_SENT_TEXT.pop(str(chat_id), "")
+        if sent_text and final_reply.strip() and final_reply.strip() == sent_text.strip():
+            final_reply = "Bhej diya."
         if final_reply and not tools_used and _is_work_request(user_text) and PROMISE_PAT.search(final_reply):
             final_reply = "Maine koi tool nahi chalaya, isliye kuch bheja nahi gaya. Bolo to abhi tool se kar deta hoon."
+        if snap.get("routed_to_main") and final_reply:
+            final_reply = final_reply + "\n\n(ye message main model pe chala — tools chahiye the, uncensored nahi.)"
         final_reply = _guard_repeat_reply(chat_id, final_reply)
         live_st = get_chat_state(chat_id)
         with STATE_LOCK:
@@ -4602,17 +4616,21 @@ def strip_tunnel_notice(text: str) -> str:
     return "\n".join(out).strip()
 
 
-def tg_send_message(chat_id: str, text: str) -> None:
+def tg_send_message(chat_id: str, text: str) -> bool:
     if not text:
-        return
+        return False
     text = strip_tunnel_notice(redact_secrets(text))
     if not text:
-        return
+        return False
+    ok_all = True
     for i in range(0, len(text), 3800):
         chunk = text[i : i + 3800]
         res = tg_api("sendMessage", {"chat_id": chat_id, "text": md_to_tg_html(chunk), "parse_mode": "HTML"})
         if not res.get("ok"):
-            tg_api("sendMessage", {"chat_id": chat_id, "text": chunk})
+            res = tg_api("sendMessage", {"chat_id": chat_id, "text": chunk})
+        if not res.get("ok"):
+            ok_all = False
+    return ok_all
 
 
 def tg_send_chat_action(chat_id: str, action: str = "typing") -> None:
@@ -4767,7 +4785,13 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
         with STATE_LOCK:
             st["shared_history"] = []
             st["history_by_mode"][st["mode"]] = []
-        return f"Cleared chat history for `{st['mode']}` (other modes & Brain intact)."
+        wiped = 0
+        if LUMIS_DB is not None and LUMIS_DB.enabled():
+            try:
+                wiped = int(LUMIS_DB.delete_messages(agent_id_for_chat(chat_id)) or 0)
+            except Exception as exc:
+                log.warning("history clear failed: %s", redact_secrets(str(exc))[:120])
+        return f"Cleared chat history ({wiped} DB messages bhi hata diye)."
 
     if cmd == "/caveman":
         st["caveman"] = (arg.lower() == "on") if arg else (not st["caveman"])
@@ -4935,7 +4959,7 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
             except Exception:
                 pend = []
             with STATE_LOCK:
-                no_legacy = not PENDING_APPROVALS
+                no_legacy = not [k for k, v in PENDING_APPROVALS.items() if str(v.get("chat_id")) == str(chat_id)]
             if pend and no_legacy:
                 rid = arg.strip() if any(p.get("id") == arg.strip() for p in pend) else str(pend[0].get("id"))
                 out = PHASE3_API.approvals.decide(rid, "allow_once")
@@ -4947,9 +4971,10 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
             for k in list(PENDING_APPROVALS.keys()):
                 if now_ts - PENDING_APPROVALS[k]["created_at"] > APPROVAL_TTL_SECONDS:
                     del PENDING_APPROVALS[k]
-            if not PENDING_APPROVALS:
-                return "No pending actions."
-            tid = arg.strip() if arg.strip() in PENDING_APPROVALS else next(iter(PENDING_APPROVALS))
+            mine = [k for k, v in PENDING_APPROVALS.items() if str(v.get("chat_id")) == str(chat_id)]
+            if not mine:
+                return "No pending actions for this chat."
+            tid = arg.strip() if arg.strip() in mine else mine[-1]
             action = PENDING_APPROVALS.pop(tid)
         out = execute_tool(action["tool_name"], action["args"], chat_id, bypass_approval=True)
         return f"Approved `{tid}` ({action['tool_name']}). Result:\n{out[:3500]}"
@@ -4969,9 +4994,10 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
                     return f"Cancelled `{rid}` ({pend[0].get('tool')}). Kuch nahi chala."
                 return f"Cancel failed: {out.get('error')}"
         with STATE_LOCK:
-            if not PENDING_APPROVALS:
-                return "No pending actions."
-            tid = arg.strip() if arg.strip() in PENDING_APPROVALS else next(iter(PENDING_APPROVALS))
+            mine = [k for k, v in PENDING_APPROVALS.items() if str(v.get("chat_id")) == str(chat_id)]
+            if not mine:
+                return "No pending actions for this chat."
+            tid = arg.strip() if arg.strip() in mine else mine[-1]
             action = PENDING_APPROVALS.pop(tid)
         return f"Cancelled `{tid}` ({action['tool_name']})."
 
@@ -7383,6 +7409,20 @@ def start_http_server() -> None:
 # ---------------------------------------------------------------------------
 # Telegram Polling Loop (Text + Voice + Photo Vision)
 # ---------------------------------------------------------------------------
+CHAT_TURN_LOCKS: Dict[str, threading.Lock] = {}
+CHAT_TURN_GUARD = threading.Lock()
+
+
+def _chat_turn_lock(chat_id: str) -> threading.Lock:
+    """One turn at a time per chat, so two messages cannot interleave replies."""
+    with CHAT_TURN_GUARD:
+        lock = CHAT_TURN_LOCKS.get(str(chat_id))
+        if lock is None:
+            lock = threading.Lock()
+            CHAT_TURN_LOCKS[str(chat_id)] = lock
+        return lock
+
+
 TELEGRAM_SEEN_MSG_IDS: set = set()
 
 
@@ -7482,6 +7522,8 @@ def process_update(update: Dict[str, Any]) -> None:
         text = transcript
 
     if not text:
+        if msg.get("sticker") or msg.get("animation") or msg.get("dice"):
+            tg_send_message(chat_id, "Sticker mila \U0001F642 — bolo kya karna hai.")
         return
 
     tg_send_chat_action(chat_id, "typing")
@@ -7513,9 +7555,10 @@ def process_update(update: Dict[str, Any]) -> None:
                     tg_send_message(chat_id, cmd_out)
                 return
 
-        reply = run_agent_turn(chat_id, text, image_b64=image_b64)
-        reply = clean_ai_slop(reply)
-        tg_send_message(chat_id, reply)
+        with _chat_turn_lock(chat_id):
+            reply = run_agent_turn(chat_id, text, image_b64=image_b64)
+            reply = clean_ai_slop(reply)
+            tg_send_message(chat_id, reply)
 
         if is_voice_in or get_chat_state(chat_id).get("voice"):
             audio = tts_generate(reply)
@@ -7532,8 +7575,9 @@ def poll_telegram() -> None:
         log.error("TELEGRAM_BOT_TOKEN missing! Idle mode.")
         while True:
             time.sleep(60)
-    offset = 0
-    log.info("Luffy %s started...", VERSION)
+    saved = safe_json_loads(BRAIN.read("brain/tg_offset.json", "{}"), {})
+    offset = int(saved.get("offset") or 0)
+    log.info("Luffy %s started... (telegram offset %s)", VERSION, offset)
     while True:
         try:
             res = tg_api("getUpdates", {"offset": offset, "timeout": 25}, timeout=35)
@@ -7541,6 +7585,8 @@ def poll_telegram() -> None:
                 for upd in res.get("result", []):
                     offset = upd["update_id"] + 1
                     threading.Thread(target=process_update, args=(upd,), daemon=True).start()
+                if res.get("result"):
+                    BRAIN.write("brain/tg_offset.json", json.dumps({"offset": offset}), "telegram: offset")
             else:
                 time.sleep(5)
         except Exception as e:
