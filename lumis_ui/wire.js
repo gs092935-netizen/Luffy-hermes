@@ -187,6 +187,25 @@
     feed.scrollTop = feed.scrollHeight;
   }
 
+  /* Header shows the agent this chat belongs to: its name and its mascot. */
+  function setHeaderAgent(agent) {
+    if (!agent) { return; }
+    var chip = document.querySelector('header button[data-component-id="chip-with-icon"]');
+    var title = chip ? chip.querySelector('span[data-design-text-token="title-md"]') : null;
+    if (title && agent.name) { title.textContent = agent.name; }
+    if (!title && agent.name) {
+      document.querySelectorAll('header h1, header h2, header .font-headline').forEach(function (el) {
+        el.textContent = agent.name;
+      });
+    }
+    var avatar = chip ? chip.querySelector('img') : document.querySelector('header img');
+    var mascot = String(agent.mascot_id || '').replace(/[^a-z0-9-]/gi, '');
+    if (avatar && mascot) {
+      avatar.src = '/static/mascots/' + mascot + '-avatar.png';
+      avatar.alt = (agent.name || 'Agent') + ' avatar';
+    }
+  }
+
   function wireChat() {
     var feed = document.getElementById('chat-feed');
     var form = document.getElementById('chat-form');
@@ -194,57 +213,78 @@
     if (!feed) { return; }
 
     api('/api/messages?agent_id=' + encodeURIComponent(AGENT)).then(function (d) {
-      if (d && d.agent && d.agent.name) {
-        var named = false;
-        document.querySelectorAll('header h1, header h2, header .font-headline').forEach(function (el) {
-          el.textContent = d.agent.name;
-          named = true;
-        });
-        if (!named) {
-          document.querySelectorAll('header *').forEach(function (el) {
-            if (!named && el.children.length === 0 && (el.textContent || '').trim() === 'Lumis') {
-              el.textContent = d.agent.name;
-              named = true;
-            }
-          });
-        }
+      if (d && d.agent) {
+        setHeaderAgent(d.agent);
         localStorage.setItem('lumis-agent', d.agent.id || AGENT);
       }
       renderMessages(feed, (d && d.messages) || []);
     });
 
+    /* The design has no send button: the mic turns into a send arrow while
+       the composer holds text, and Enter sends too. Same button, same size,
+       same place; only its glyph and its accent state change. */
+    var mic = document.querySelector('[aria-label="Voice dictation"]');
+    var MIC_CLASS = mic ? mic.className : '';
+    var SEND_CLASS = 'inline-flex items-center justify-center w-9 h-9 shrink-0 rounded-full backdrop-blur-xl bg-accent/85 text-on-accent border border-light-primary/25 dark:border-dark-primary/25 ring-1 ring-inset ring-light-primary/25 dark:ring-dark-primary/25 transition-opacity duration-state-change ease-state-change hover:opacity-90 active:scale-95';
+
+    function syncComposer() {
+      if (!mic || !input) { return; }
+      var has = input.value.trim().length > 0;
+      var icon = mic.querySelector('.material-symbols-outlined');
+      if (icon) { icon.textContent = has ? 'arrow_upward' : 'mic'; }
+      mic.className = has ? SEND_CLASS : MIC_CLASS;
+      mic.setAttribute('data-mode', has ? 'send' : 'voice');
+    }
+
+    var send = function () {
+      var text = input ? input.value.trim() : '';
+      if (!text) { return; }
+      input.value = '';
+      syncComposer();
+      var mine = document.createElement('div');
+      mine.className = 'lumis-bubble me';
+      mine.textContent = text;
+      var placeholder = feed.querySelector('p');
+      if (placeholder && !feed.querySelector('.lumis-bubble')) { placeholder.remove(); }
+      feed.appendChild(mine);
+      feed.scrollTop = feed.scrollHeight;
+
+      var thinking = document.createElement('div');
+      thinking.className = 'lumis-bubble bot';
+      thinking.textContent = '…';
+      feed.appendChild(thinking);
+      feed.scrollTop = feed.scrollHeight;
+
+      api('/api/chat', { method: 'POST', body: { message: text, agent_id: AGENT } }).then(function (d) {
+        thinking.textContent = (d && (d.reply || d.error)) || 'Koi reply nahi aaya.';
+        feed.scrollTop = feed.scrollHeight;
+      });
+    };
+
+    if (mic) {
+      mic.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (input && input.value.trim()) { send(); return; }
+        toast('Voice abhi connected nahi hai');
+      }, true);
+    }
+    if (input) { input.addEventListener('input', syncComposer); }
+    syncComposer();
+
     if (form && input) {
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        var text = input.value.trim();
-        if (!text) { return; }
-        input.value = '';
-        var mine = document.createElement('div');
-        mine.className = 'lumis-bubble me';
-        mine.textContent = text;
-        var placeholder = feed.querySelector('p');
-        if (placeholder && !feed.querySelector('.lumis-bubble')) { placeholder.remove(); }
-        feed.appendChild(mine);
-        feed.scrollTop = feed.scrollHeight;
-
-        var thinking = document.createElement('div');
-        thinking.className = 'lumis-bubble bot';
-        thinking.textContent = '…';
-        feed.appendChild(thinking);
-        feed.scrollTop = feed.scrollHeight;
-
-        api('/api/chat', { method: 'POST', body: { message: text, agent_id: AGENT } }).then(function (d) {
-          thinking.textContent = (d && (d.reply || d.error)) || 'Koi reply nahi aaya.';
-          feed.scrollTop = feed.scrollHeight;
-        });
+        if (!input.value.trim()) { return; }
+        send();
       }, true);
     }
 
-    document.querySelectorAll('[aria-label="Voice dictation"], [aria-label="Start voice call with Lumis"]').forEach(function (el) {
+    document.querySelectorAll('[aria-label="Start voice call with Lumis"]').forEach(function (el) {
       el.addEventListener('click', function (e) {
         e.preventDefault();
-        toast('Voice abhi connected nahi hai');
+        toast('Voice call abhi connected nahi hai');
       }, true);
     });
     var add = document.querySelector('[aria-label="Attach file or skill"]');
