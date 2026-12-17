@@ -395,7 +395,33 @@
     return out;
   }
 
+  /* Account block: the Usage row has no backend and is gone; the plan row
+     shows what this deployment actually is, as a two-line row like Vault. */
+  function wireAccountBlock() {
+    document.querySelectorAll('main a, main label').forEach(function (row) {
+      if (rowTitle(row) === 'Usage' && row.parentNode) { row.parentNode.removeChild(row); }
+    });
+    document.querySelectorAll('main a, main label').forEach(function (row) {
+      var title = null;
+      row.querySelectorAll('span').forEach(function (s) {
+        if (!title && !s.children.length && (s.textContent || '').trim() === 'Lumis Pro Subscription') { title = s; }
+      });
+      if (!title) { return; }
+      var wrap = document.createElement('div');
+      wrap.className = 'flex flex-col gap-gutter-xs';
+      title.parentNode.insertBefore(wrap, title);
+      wrap.appendChild(title);
+      title.textContent = 'Self-Hosted (BYOK)';
+      var sub = document.createElement('span');
+      sub.setAttribute('data-design-text-token', 'body-sm');
+      sub.className = 'font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant';
+      sub.textContent = 'Apni keys, apna server';
+      wrap.appendChild(sub);
+    });
+  }
+
   function wireSettings() {
+    wireAccountBlock();
     document.querySelectorAll('[role="switch"]').forEach(function (el) {
       var key = SWITCH_KEYS[el.getAttribute('aria-label') || ''];
       if (key && SETTINGS[key] !== undefined) { setSwitch(el, !!SETTINGS[key]); }
@@ -512,8 +538,19 @@
     'notion': 'notion',
     'atlassian jira confluence': 'jira',
     'gmail email': 'gmail',
-    'google drive': 'googledrive'
+    'google drive': 'googledrive',
+    'slack': 'slack',
+    'github': 'github',
+    'x': 'twitter'
   };
+
+  /* Composio apps the design has no card for yet: added in the same section,
+     cloned from the design's own card markup. */
+  var EXTRA_COMPOSIO = [
+    { key: 'slack', slug: 'slack', name: 'Slack', icon: 'forum', desc: 'Read channels, send messages and search Slack.' },
+    { key: 'github', slug: 'github', name: 'GitHub', icon: 'code', desc: 'Read repos, issues and pull requests, and open PRs.' },
+    { key: 'x', slug: 'twitter', name: 'X', icon: 'alternate_email', desc: 'Read the timeline, post and search on X.' }
+  ];
 
   var SYSTEM_META = {
     groq:     { icon: 'bolt',           desc: 'Groq cloud models for fast chat replies.', env: 'GROQ_API_KEY' },
@@ -626,6 +663,26 @@
     }, true);
   }
 
+  function appendComposioCards(bySlug) {
+    var section = document.querySelector('main section');
+    var stack = section ? section.querySelector('div') : null;
+    var template = stack ? stack.querySelector('article.plugin-row') : null;
+    if (!stack || !template) { return; }
+    EXTRA_COMPOSIO.forEach(function (item) {
+      var card = template.cloneNode(true);
+      card.setAttribute('data-name', item.key);
+      card.setAttribute('data-category', 'productivity');
+      var title = card.querySelector('h3');
+      var desc = card.querySelector('p');
+      var icon = card.querySelector('.material-symbols-outlined');
+      if (title) { title.textContent = item.name; }
+      if (desc) { desc.textContent = item.desc; }
+      if (icon) { icon.textContent = item.icon; }
+      fillComposioCard(card, bySlug[item.slug]);
+      stack.appendChild(card);
+    });
+  }
+
   function appendSystemSection(items) {
     var main = document.querySelector('main');
     var base = main ? main.querySelector('section') : null;
@@ -681,14 +738,12 @@
       if (!apps.length) { return; }
       var bySlug = {};
       apps.forEach(function (a) { bySlug[a.slug] = a; });
-      var connected = 0;
       cards.forEach(function (card) {
         var slug = COMPOSIO_SLUG_BY_CARD[(card.getAttribute('data-name') || '').toLowerCase()];
-        var app = slug ? bySlug[slug] : null;
-        if (app && app.connected) { connected += 1; }
-        fillComposioCard(card, app);
+        fillComposioCard(card, slug ? bySlug[slug] : null);
       });
-      connectedTotal.composio = connected;
+      appendComposioCards(bySlug);
+      connectedTotal.composio = apps.filter(function (a) { return a.connected; }).length;
       refreshCount();
     });
 
