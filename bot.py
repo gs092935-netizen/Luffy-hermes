@@ -5710,6 +5710,69 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             return
 
+        if parsed.path in ("/api/search", "/api/export"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            gid = re.sub(r"[^a-z0-9_-]", "", (qs.get("group_id") or [""])[0].lower())[:32]
+            agent_id = re.sub(r"[^a-z0-9_-]", "", (qs.get("agent_id") or [DEFAULT_AGENT_ID])[0].lower())[:32]
+            if gid:
+                rows = [{"role": m["role"], "text": m["text"], "ts": m["ts"]}
+                        for m in group_messages(gid, 200) if str(m.get("text") or "").strip()]
+                title = next((g.get("name") for g in load_groups() if g.get("id") == gid), gid)
+            else:
+                agent = next((a for a in load_agents() if a["id"] == agent_id), None) or default_agent()
+                rows = []
+                if LUMIS_DB is not None and LUMIS_DB.enabled():
+                    for r in (LUMIS_DB.agent_messages(agent["id"], 300) or []):
+                        if str(r.get("content") or "").strip():
+                            rows.append({"role": r["role"], "text": r["content"], "ts": r["ts"]})
+                title = str(agent.get("name") or agent["id"])
+
+            if parsed.path == "/api/search":
+                needle = str((qs.get("q") or [""])[0]).strip().lower()[:80]
+                hits = []
+                if needle:
+                    for idx, row in enumerate(rows):
+                        if needle in str(row["text"]).lower():
+                            pos = str(row["text"]).lower().index(needle)
+                            hits.append({
+                                "index": idx,
+                                "role": row["role"],
+                                "ts": row["ts"],
+                                "text": str(row["text"])[:400],
+                                "snippet": str(row["text"])[max(0, pos - 40): pos + 120],
+                            })
+                payload = {"ok": True, "query": needle, "count": len(hits), "hits": hits[-40:]}
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+                return
+
+            # export: the whole thread as markdown the user can keep
+            stamp = datetime.now(IST).strftime("%Y-%m-%d")
+            safe_title = re.sub(r"[^A-Za-z0-9 _-]", "", title).strip() or "chat"
+            lines = [f"# {title}", f"_Exported {now_ist_str()} · {len(rows)} messages_", ""]
+            for row in rows:
+                who = "You" if row["role"] == "user" else str(row["role"]).split(":", 1)[-1] or "Agent"
+                lines.append(f"**{who}** · {row['ts']}")
+                lines.append("")
+                lines.append(str(row["text"]))
+                lines.append("")
+            body = "\n".join(lines).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/markdown; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{safe_title.replace(" ", "-")}-{stamp}.md"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
         if parsed.path in ("/api/sessions", "/api/session"):
             if not self._check_key(qs):
                 self.send_response(403)
