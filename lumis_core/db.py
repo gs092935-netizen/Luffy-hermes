@@ -377,6 +377,22 @@ def activity() -> Optional[Dict[str, Dict[str, Any]]]:
     return _guard("activity", None, _do)
 
 
+def messages_for_agent(agent_id: str, limit: int = 60) -> Optional[List[Dict[str, str]]]:
+    """Oldest-first turns for one agent, so the model can be given real history."""
+    agent_id = str(agent_id or DEFAULT_AGENT_ID)[:32]
+
+    def _do() -> List[Dict[str, str]]:
+        with _connection() as conn:
+            rows = conn.execute(
+                "SELECT role, content FROM messages WHERE agent_id=%s AND role IN ('user','assistant') "
+                "ORDER BY created_at DESC, id DESC LIMIT %s",
+                (agent_id, int(limit)),
+            ).fetchall()
+        return [{"role": str(r["role"]), "content": str(r["content"] or "")} for r in reversed(rows)]
+
+    return _guard("messages_for_agent", None, _do)
+
+
 def recent_messages(limit: int = 600) -> Optional[List[Dict[str, Any]]]:
     """Newest chat messages across all agents, oldest first, for the Library view."""
     def _do() -> List[Dict[str, Any]]:
