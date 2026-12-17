@@ -859,9 +859,19 @@ def computer_shot(goto_url: str = "") -> Dict[str, Any]:
     if not isinstance(session, dict) or not session.get("ws_url"):
         return {"ok": False, "error": "No live cloud computer. Start one first."}
     try:
-        return _run(_shot_async(session["ws_url"], goto_url))
+        frame = _run(_shot_async(session["ws_url"], goto_url))
+        frame["viewer_url"] = session.get("viewer_url", "")
+        return frame
     except Exception as exc:
-        return {"ok": False, "error": f"Screenshot failed: {exc}"}
+        # CDP frame grabs can fail (Steel closes the driver socket). The session
+        # itself is still alive, so hand the caller its viewer so the app can
+        # stream the browser directly instead of a still frame.
+        return {
+            "ok": False,
+            "error": f"Frame grab failed: {str(exc)[:160]}",
+            "viewer_url": session.get("viewer_url", ""),
+            "session_url": session.get("url", ""),
+        }
 
 
 def computer_goto(url: str) -> Dict[str, Any]:
