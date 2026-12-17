@@ -19,16 +19,6 @@
       "mascot_id": "mascot-07",
       "created_at": "2026-12-17 09:58 IST",
       "is_default": false
-    },
-    {
-      "id": "grp-94e2b796",
-      "name": "grp-94e2b796",
-      "persona": "",
-      "model": "",
-      "color": "#4F7BFF",
-      "mascot_id": "",
-      "created_at": "2026-12-17 10:15 IST",
-      "is_default": false
     }
   ],
   "updated_at": "2026-12-17 10:26 IST"
