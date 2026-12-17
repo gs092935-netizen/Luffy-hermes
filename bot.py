@@ -6078,8 +6078,9 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                         emit(reply)
                 except Exception as exc2:
                     log.warning("stream fallback failed: %s", redact_secrets(str(exc2)))
-            if reply:
-                # Streamed or provider-chain fallback: either way the turn is history.
+            if streamed and reply:
+                # Only the streamed turn is missing from the log; the fallback
+                # path went through run_agent_turn, which already stores it.
                 persist_chat_turn(agent["id"], message, reply)
             try:
                 self.wfile.write((json.dumps({"done": True}) + "\n").encode("utf-8"))
@@ -6413,7 +6414,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                     agent_id=str(agent["id"]),
                 )
             reply = clean_ai_slop(redact_secrets(reply or "(no reply)"))
-            persist_chat_turn(agent["id"], msg_text, reply)
+            # run_agent_turn already logs this turn through log_session_event().
             with STATE_LOCK:
                 shot_ids = list(RECENT_SHOTS)
                 RECENT_SHOTS.clear()
