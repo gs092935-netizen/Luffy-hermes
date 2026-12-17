@@ -4892,14 +4892,23 @@ def group_add_message(group_id: str, role: str, text: str) -> None:
     app_setting_set("group_msgs:" + group_id, rows[-200:])
 
 
-def group_reply(group: Dict[str, Any], agent: Dict[str, Any], transcript: str) -> str:
-    """One in-character group turn for a single agent."""
+def group_reply(group: Dict[str, Any], agent: Dict[str, Any], transcript: str, optional: bool = True) -> str:
+    """One in-character group turn for a single agent.
+
+    Optional runs may stay silent by answering exactly NO_RESPONSE, the way
+    Rakazo's groupReplyOptional works. A mentioned bot is never optional.
+    """
     names = ", ".join(m["name"] for m in group["members"])
+    silence = (
+        "If you have nothing useful to add, reply with exactly NO_RESPONSE and nothing else.\n"
+        if optional else "You were mentioned, so you must reply.\n"
+    )
     prompt = (
         f"This is a group chat. Group name: {group['name']}. Members: {names}.\n"
         f"Conversation so far:\n{transcript}\n\n"
         f"You are {agent.get('name', 'agent')}. Reply in one or two short lines, in English. "
-        "Write only your message, without a name prefix. Address another member by name when it helps."
+        "Write only your message, without a name prefix. Address another member by name when it helps.\n"
+        + silence
     )
     chat_id = ("grp-" + str(group["id"]) + "-" + str(agent["id"]))[:32]
     return run_agent_turn(
@@ -4934,24 +4943,24 @@ def group_chat(group_id: str, message: str) -> Dict[str, Any]:
             lines.append(f"{who}: {h['text']}")
         return "\n".join(lines)
 
+    # Routing, the Rakazo way: a mentioned bot answers alone, otherwise every
+    # member gets one optional run and may stay silent with NO_RESPONSE.
+    mentioned = [m for m in members if re.search(r"@" + re.escape(str(m.get("name", ""))), message, re.I)]
+    targets = [(m, False) for m in mentioned] if mentioned else [(m, True) for m in members]
+
     replies: List[Dict[str, str]] = []
-    turns = 0
-    for _round in range(2):
-        for agent in members:
-            if turns >= 4:
-                break
-            turns += 1
-            try:
-                text = (group_reply(group, agent, transcript()) or "").strip()
-            except Exception as exc:
-                log.warning("group turn failed: %s", redact_secrets(str(exc)))
-                text = ""
-            if not text:
-                continue
-            role = ("agent:" + str(agent.get("name", agent["id"])))[:20]
-            history.append({"role": role, "text": text})
-            group_add_message(group_id, role, text)
-            replies.append({"agent_id": agent["id"], "name": str(agent.get("name", agent["id"])), "text": text})
+    for agent, optional in targets:
+        try:
+            text = (group_reply(group, agent, transcript(), optional) or "").strip()
+        except Exception as exc:
+            log.warning("group turn failed: %s", redact_secrets(str(exc)))
+            text = ""
+        if not text or text.upper().startswith("NO_RESPONSE"):
+            continue
+        role = ("agent:" + str(agent.get("name", agent["id"])))[:20]
+        history.append({"role": role, "text": text})
+        group_add_message(group_id, role, text)
+        replies.append({"agent_id": agent["id"], "name": str(agent.get("name", agent["id"])), "text": text})
     return {"ok": True, "replies": replies}
 
 
