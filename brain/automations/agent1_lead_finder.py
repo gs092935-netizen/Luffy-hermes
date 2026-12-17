@@ -504,7 +504,7 @@ def fetch_master_tracker_data():
         return existing
     for tab in existing:
         data, err = composio_post(
-            "/tools/execute/GOOGLESHEETS_SPREADSHEET_VALUES_GET",
+            "/tools/execute/GOOGLESHEETS_VALUES_GET",
             {
                 "user_id": "default",
                 "arguments": {"spreadsheet_id": SPREADSHEET_ID, "range": f"{tab}!A1:F2000"},
@@ -534,15 +534,13 @@ def append_to_sheet(leads):
         lead["url"], lead["found_at"],
     ] for lead in leads]
     data, err = composio_post(
-        "/tools/execute/GOOGLESHEETS_SPREADSHEET_VALUES_APPEND",
+        "/tools/execute/GOOGLESHEETS_SPREADSHEETS_VALUES_APPEND",
         {
             "user_id": "default",
             "arguments": {
                 "spreadsheet_id": SPREADSHEET_ID,
                 "range": f"{EMAIL_TRACKER_TAB}!A1",
-                "input_range": f"{EMAIL_TRACKER_TAB}!A1",
                 "values": rows,
-                "value_input_option": "USER_ENTERED",
             },
         },
     )
