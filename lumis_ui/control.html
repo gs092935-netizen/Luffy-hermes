@@ -21,11 +21,23 @@
     <button class="icon-btn" id="refreshBtn" title="Refresh" aria-label="Refresh">⟳</button>
   </header>
 
-  <div class="tabs" role="tablist">
+  <div class="tabs" role="tablist" id="mainTabs">
     <button role="tab" aria-selected="true" data-view="approvals">Approvals</button>
     <button role="tab" aria-selected="false" data-view="vault">Vault</button>
     <button role="tab" aria-selected="false" data-view="keys">API keys</button>
   </div>
+
+  <!-- ------------------------------------------------------------- key gate -->
+  <main class="view" id="view-gate">
+    <div class="section-title">Dashboard key</div>
+    <div class="card">
+      <div class="item-title">Unlock this page</div>
+      <div class="note" style="margin-top:6px">Paste the dashboard key to manage approvals, the vault and API keys. It is kept on this device only.</div>
+      <label class="field" style="margin-top:14px"><span>Key</span><input type="password" id="gateKey" placeholder="DASHBOARD_KEY" autocomplete="off"></label>
+      <button class="primary block" id="gateUnlock">Unlock</button>
+      <div class="note" id="gateError" style="display:none;color:#fca5a5">That key was not accepted. Check it and try again.</div>
+    </div>
+  </main>
 
   <!-- ---------------------------------------------------------- approvals -->
   <main class="view active" id="view-approvals">

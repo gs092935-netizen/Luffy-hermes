@@ -6,7 +6,13 @@
   'use strict';
 
   var params = new URLSearchParams(location.search);
+  var STORE_KEY = 'luffy-dashboard-key';
   var KEY = params.get('key') || '';
+  if (KEY) {
+    try { localStorage.setItem(STORE_KEY, KEY); } catch (e) {}
+  } else {
+    try { KEY = localStorage.getItem(STORE_KEY) || ''; } catch (e) { KEY = ''; }
+  }
   var Q = KEY ? '?key=' + encodeURIComponent(KEY) : '';
   var SEP = KEY ? '&key=' + encodeURIComponent(KEY) : '';
 
@@ -618,7 +624,37 @@
     });
   }
 
+  function showGate() {
+    document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', 'false'); });
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.remove('active'); });
+    $('view-gate').classList.add('active');
+    $('mainTabs').style.display = 'none';
+    var input = $('gateKey');
+    if (input) { input.focus(); }
+    $('gateUnlock').addEventListener('click', function () {
+      var value = ($('gateKey').value || '').trim();
+      if (!value) { return; }
+      apiWith(value, '/api/p3/overview').then(function (r) {
+        if (r && r.ok) {
+          try { localStorage.setItem(STORE_KEY, value); } catch (e) {}
+          location.href = '/control?key=' + encodeURIComponent(value);
+        } else {
+          $('gateError').style.display = '';
+        }
+      });
+    });
+    $('gateKey').addEventListener('keydown', function (e) { if (e.key === 'Enter') { $('gateUnlock').click(); } });
+  }
+
+  function apiWith(key, path) {
+    var suffix = key ? '?key=' + encodeURIComponent(key) : '';
+    return fetch(path + suffix, { cache: 'no-store' })
+      .then(function (r) { return r.json().catch(function () { return {}; }); })
+      .catch(function (e) { return { ok: false, error: 'Network: ' + e.message }; });
+  }
+
   function boot() {
+    if (!KEY) { showGate(); return; }
     wireTabs();
     wireApprovals();
     wireVault();
