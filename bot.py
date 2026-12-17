@@ -4045,6 +4045,7 @@ def build_system_prompt(snap: Dict[str, Any], user_query: str, goal_hook: bool =
         "2. App connect (`Gmail connect karde`, `Instagram connect karde`, `Google Sheets connect karde`) -> IMMEDIATELY call `composio_connect(app_name)`.\n"
         "3. Recurring/daily task: For high-volume or repeatable mechanical work (e.g. filling 100 forms/day, Google Sheets dedup/updates, scraping, batch outreach) -> ALWAYS use `create_automation` (deterministic Python script on Daytona + mandatory RECEIPT_JSON, zero excuses). Use `schedule_routine` only for lightweight AI summaries/briefings.\n"
         "3b. Refuse malware, credential phishing, or anything that gets access to someone else's account or device: one plain line saying you will not, then the safe alternative. Never suggest asking a person for a link or password so access can be kept."
+        "3c. Never write 'abhi bhej dunga', 'ek sec me kar dunga' or similar: either call the tool in this same turn, or say in one line that you cannot do it."
         "4. Big multi-step task -> call `start_background_goal(goal)` or execute tools directly.\n"
         "5. Video/YouTube link (`Ye video dekh`) -> IMMEDIATELY call `fetch_youtube_transcript` (or `fetch_web`).\n"
         "6. External apps (Sheets, Gmail, Drive, etc.) -> NEVER guess Composio action names! Call `composio_search_actions(app_name)` FIRST to get the exact slug and parameter names, then call `composio_execute`. If app isn't connected, call `composio_connect` right away.\n"
@@ -4205,6 +4206,49 @@ def chat_history_for_model(chat_id: str, agent_id: str, current_text: str, windo
     return [{"role": r["role"], "content": str(r.get("content") or "")[:4000]} for r in recent], digest
 
 
+WORK_HINTS = (
+    "bhej", "karo", "kar do", "kardo", "chalao", "chala do", "banao", "bana do", "dekh", "check",
+    "search", "find", "list", "run", "send", "fix", "deploy", "scan", "download", "upload", "book",
+    "order", "sheet", "email", "mail", "message", "report", "brief", "automation", "fetch", "open",
+    "read", "likh", "save", "add", "update", "delete", "hata", "band", "start", "http://", "https://",
+)
+PROMISE_PAT = re.compile(
+    r"(abhi|turant|ek sec|1 sec|\d+ sec|seconds? me|dekh raha|dekhta hu|bhej dunga|bhejta hu|kar dunga|kar deta hu)",
+    re.IGNORECASE,
+)
+
+
+def _is_work_request(text: str) -> bool:
+    """A message that asks for an action needs the tool-capable main model."""
+    t = str(text or "").lower()
+    return bool(t.strip()) and any(h in t for h in WORK_HINTS)
+
+
+def _explicit_uncensored(text: str) -> bool:
+    t = str(text or "").lower()
+    return any(k in t for k in ("/uncensored", "uncensored", "colab", "kaggle"))
+
+
+def _guard_repeat_reply(chat_id: str, reply: str) -> str:
+    """Never send the same reply text more than twice in a row."""
+    text = str(reply or "").strip()
+    if not text:
+        return reply
+    st = get_chat_state(chat_id)
+    with STATE_LOCK:
+        prev = str(st.get("last_reply_text") or "")
+        count = int(st.get("last_reply_count") or 0)
+        if prev and text == prev:
+            count += 1
+        else:
+            st["last_reply_text"] = text
+            count = 0
+        st["last_reply_count"] = count
+    if count >= 2:
+        return "Yahi jawab dobara aa raha hai aur kuch naya nahi hua. Bolo exactly kya karna hai — main tool se try karta hoon."
+    return text
+
+
 def run_agent_turn(
     chat_id: str,
     user_text: str,
@@ -4226,6 +4270,13 @@ def run_agent_turn(
     if FLEET is not None:
         FLEET.apply_to_snapshot(snap, bot_id)
     job_mode = snap["mode"]
+    if job_mode in ("uncensored1", "uncensored2") and not _explicit_uncensored(user_text) and (
+        _is_work_request(user_text) or image_b64
+    ):
+        # The self-hosted 14B chat model does not call tools, so work went out as talk.
+        log.info("%s request routed to the main model (tool-capable)", job_mode)
+        job_mode = "censored"
+        snap["mode"] = "censored"
     job_id = uuid.uuid4().hex[:5]
     stop_ev = threading.Event()
 
@@ -4398,6 +4449,9 @@ def run_agent_turn(
                     final_reply = "Max tool turns reached — upar ka kaam save ho gaya hai, agla step bolo."
 
         final_reply = _strip_echo(final_reply, hist_msgs)
+        if final_reply and not tools_used and _is_work_request(user_text) and PROMISE_PAT.search(final_reply):
+            final_reply = "Maine koi tool nahi chalaya, isliye kuch bheja nahi gaya. Bolo to abhi tool se kar deta hoon."
+        final_reply = _guard_repeat_reply(chat_id, final_reply)
         live_st = get_chat_state(chat_id)
         with STATE_LOCK:
             hist = live_st.setdefault("shared_history", [])
@@ -7242,11 +7296,25 @@ def start_http_server() -> None:
 # ---------------------------------------------------------------------------
 # Telegram Polling Loop (Text + Voice + Photo Vision)
 # ---------------------------------------------------------------------------
+TELEGRAM_SEEN_MSG_IDS: set = set()
+
+
 def process_update(update: Dict[str, Any]) -> None:
     msg = update.get("message") or update.get("edited_message")
     if not msg:
         return
     chat_id = str(msg.get("chat", {}).get("id", ""))
+    mid = msg.get("message_id")
+    if mid:
+        seen_key = f"{chat_id}:{mid}"
+        with STATE_LOCK:
+            if seen_key in TELEGRAM_SEEN_MSG_IDS:
+                log.info("telegram update for message %s already handled, skipping", seen_key)
+                return
+            TELEGRAM_SEEN_MSG_IDS.add(seen_key)
+            if len(TELEGRAM_SEEN_MSG_IDS) > 800:
+                TELEGRAM_SEEN_MSG_IDS.clear()
+                TELEGRAM_SEEN_MSG_IDS.add(seen_key)
     user_id = str(msg.get("from", {}).get("id", ""))
     if ALLOWED_USERS and user_id not in ALLOWED_USERS and chat_id not in ALLOWED_USERS:
         return
