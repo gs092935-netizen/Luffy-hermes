@@ -5867,6 +5867,65 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
+        if parsed.path == "/api/composio/sheet-probe":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw_body = self.rfile.read(min(length, 8192)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw_body or "{}")
+            except Exception:
+                body = {}
+            account_id = str(body.get("connected_account_id") or "ca_iTBo06gx2q1m")[:64]
+            sheet_id = str(body.get("spreadsheet_id") or "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q")[:80]
+            marker = "test+leadfinder@example.com"
+            out: Dict[str, Any] = {"ok": False, "account": account_id, "sheet": sheet_id}
+            try:
+                st, resp = http_json(
+                    f"{COMPOSIO.BASE}/tools/execute/GOOGLESHEETS_SPREADSHEETS_VALUES_APPEND",
+                    method="POST",
+                    headers=COMPOSIO._headers(),
+                    payload={
+                        "user_id": "default",
+                        "connected_account_id": account_id,
+                        "arguments": {
+                            "spreadsheet_id": sheet_id,
+                            "range": "Email Tracker!A1",
+                            "values": [["PROBE2", "leadfinder probe pinned", marker, "probe", "", now_ist_str()]],
+                        },
+                    },
+                    timeout=45,
+                )
+                out["append_status"] = st
+                out["append_response"] = str(resp)[:400]
+                st2, resp2 = http_json(
+                    f"{COMPOSIO.BASE}/tools/execute/GOOGLESHEETS_BATCH_GET",
+                    method="POST",
+                    headers=COMPOSIO._headers(),
+                    payload={
+                        "user_id": "default",
+                        "connected_account_id": account_id,
+                        "arguments": {"spreadsheet_id": sheet_id, "ranges": ["Email Tracker!A1:F400"]},
+                    },
+                    timeout=45,
+                )
+                blob = json.dumps(resp2) if isinstance(resp2, (dict, list)) else str(resp2)
+                out["read_status"] = st2
+                out["marker_visible"] = marker in blob
+                out["ok"] = bool(out["marker_visible"])
+            except Exception as exc:
+                out["error"] = redact_secrets(str(exc))[:200]
+            body_bytes = json.dumps(out, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body_bytes)
+            return
+
         if parsed.path == "/api/composio/accounts":
             if not self._check_key(qs):
                 self.send_response(403)
