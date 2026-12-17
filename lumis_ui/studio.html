@@ -78,6 +78,8 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06
 .screen img{width:100%;height:100%;object-fit:contain;display:block}
 .screen iframe{width:100%;height:100%;border:0;background:#fff}
 .screen .hint{color:var(--muted);font-size:12.5px;padding:20px;text-align:center}
+.screen iframe.viewonly{pointer-events:none}
+.screen .livebadge{position:absolute;top:8px;left:8px;z-index:2;background:rgba(18,18,20,.82);color:var(--accent-soft-ink);border:1px solid var(--line2);border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700}
 .chipnote{font-size:12px;color:var(--muted);line-height:1.5;margin-top:8px}
 .switch{display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--muted)}
 </style>
@@ -562,8 +564,12 @@ function renderComputer(d) {
   if (d.live && s) {
     state.textContent = 'Live: ' + (s.url || '') + ' · started ' + (s.started_at || '');
     takeover.disabled = !s.viewer_url;
-    if (s.viewer_url) { openLink.style.display = 'inline-flex'; openLink.href = s.viewer_url; }
-    if (!screen.querySelector('img') && !screen.querySelector('iframe')) screen.innerHTML = '<div class="hint">Tap Refresh view to see the screen.</div>';
+    if (s.viewer_url) {
+      openLink.style.display = 'inline-flex'; openLink.href = s.viewer_url;
+      if (!screen.querySelector('img') && !screen.querySelector('iframe')) showViewer(s.viewer_url);
+    } else if (!screen.querySelector('img')) {
+      screen.innerHTML = '<div class="hint">Tap Refresh view to see the screen.</div>';
+    }
   } else {
     state.textContent = 'Computer is off.';
     takeover.disabled = true; openLink.style.display = 'none';
@@ -574,24 +580,31 @@ async function pcStart() {
   const url = document.getElementById('pc-url').value.trim() || 'https://example.com';
   toast('Starting cloud computer…');
   const d = await api('/api/p5/computer/start', {url});
-  if (d.ok) { toast('Computer live'); renderComputer({live: true, session: d.session}); pcShot(); }
+  if (d.ok) { toast('Computer live'); renderComputer({live: true, session: d.session}); if (d.session && d.session.viewer_url) showViewer(d.session.viewer_url); pcShot(); }
   else toast(d.error || 'Could not start');
+}
+function showViewer(url, live) {
+  const screen = document.getElementById('pcScreen');
+  screen.innerHTML = '<span class="livebadge">' + (live ? 'You have control' : 'Live view · read only') + '</span>' +
+    '<iframe class="' + (live ? '' : 'viewonly') + '" src="' + esc(url) + '" title="Cloud computer"></iframe>';
 }
 async function pcShot() {
   const screen = document.getElementById('pcScreen');
-  if (!screen.querySelector('img')) screen.innerHTML = '<div class="hint">Grabbing frame…</div>';
+  if (!screen.querySelector('img') && !screen.querySelector('iframe')) screen.innerHTML = '<div class="hint">Grabbing frame…</div>';
   const d = await api('/api/p5/computer/shot');
   if (d.ok && d.image) {
     screen.innerHTML = '<img alt="Cloud computer screen" src="' + d.image + '">';
+  } else if (d.viewer_url) {
+    showViewer(d.viewer_url);
+    toast('Streaming the browser directly');
   } else if (!d.ok) {
     screen.innerHTML = '<div class="hint">' + esc(d.error || 'No frame') + '</div>';
   }
 }
 function pcTakeover() {
-  const screen = document.getElementById('pcScreen');
   const link = document.getElementById('pcOpen');
   if (!link.href) { toast('Start the computer first'); return; }
-  screen.innerHTML = '<iframe src="' + link.href + '" title="Cloud computer takeover" allow="clipboard-read; clipboard-write"></iframe>';
+  showViewer(link.href, true);
   toast('You have control. Tap Refresh view to go back.');
 }
 async function pcStop() {
