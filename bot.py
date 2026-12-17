@@ -3048,6 +3048,8 @@ def _execute_automation_script(slug: str, entry: Dict[str, Any], code: str, dry_
     secrets_to_inject = []
     if COMPOSIO_API_KEY:
         secrets_to_inject.append("COMPOSIO_API_KEY")
+    if (_vault_secret("STEEL_API_KEY") or os.getenv("STEEL_API_KEY", "")):
+        secrets_to_inject.append("STEEL_API_KEY")
     if GROQ_API_KEY:
         secrets_to_inject.append("GROQ_API_KEY")
     if NVIDIA_API_KEY:
@@ -6134,6 +6136,21 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                         if cid:
                             tg_send_message(cid, f"[Dashboard Trigger]\n{res}")
                     threading.Thread(target=_dash_run, daemon=True).start()
+                elif action == "receipt":
+                    entry = load_automations().get(slug) or {}
+                    payload = {
+                        "slug": slug,
+                        "last_status": entry.get("last_status", ""),
+                        "last_run_ist": entry.get("last_run_ist", ""),
+                        "last_receipt": entry.get("last_receipt"),
+                    }
+                    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
                 elif action in ("pause", "resume"):
                     toggle_automation(slug, enabled=(action == "resume"))
                 key_q = f"?key={urllib.parse.quote(DASHBOARD_KEY)}" if DASHBOARD_KEY else ""
