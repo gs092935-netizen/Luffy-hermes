@@ -4260,6 +4260,28 @@ def execute_tool(
 # ---------------------------------------------------------------------------
 # System Prompt Builder + Non-Blocking Parallel Agent Loop (with Stop/Resume)
 # ---------------------------------------------------------------------------
+def capability_snapshot() -> str:
+    """Facts about what is actually available, so a capability question needs no tool run."""
+    bits = []
+    try:
+        bits.append(f"cloud computer (Daytona): {'ready' if DAYTONA.enabled else 'not configured'}")
+    except Exception:
+        bits.append("cloud computer (Daytona): unknown")
+    bits.append(f"cloud browser: {'ready' if LUMIS_CLOUD_BROWSER else 'not configured'}")
+    try:
+        apps = COMPOSIO.list_apps() if hasattr(COMPOSIO, "list_apps") else ""
+        bits.append(f"composio: {'configured' if apps else 'not connected'}")
+    except Exception:
+        bits.append("composio: unknown")
+    try:
+        autos = load_automations() or {}
+        bits.append(f"automations: {len(autos)} registered")
+    except Exception:
+        pass
+    bits.append(f"telegram: {'live' if TELEGRAM_BOT_TOKEN else 'not configured'}")
+    return " | ".join(bits)
+
+
 def build_system_prompt(snap: Dict[str, Any], user_query: str, goal_hook: bool = False) -> str:
     daytona_status = DAYTONA.detail_str()
     if snap["mode"] in ("uncensored1", "uncensored2"):
@@ -4304,6 +4326,7 @@ def build_system_prompt(snap: Dict[str, Any], user_query: str, goal_hook: bool =
 
     parts = [
         f"Current Time: {now_ist_str()}",
+        f"CAPABILITY (sach, isi se jawab do — tool chalane ka bahana mat banao): {capability_snapshot()}",
         f"Runtime: Luffy {VERSION} | Profile: {profile_name}",
         f"Cloud Computer (Daytona): {daytona_status}",
         soul,
@@ -4339,6 +4362,7 @@ def build_system_prompt(snap: Dict[str, Any], user_query: str, goal_hook: bool =
         "2. App connect (`Gmail connect karde`, `Instagram connect karde`, `Google Sheets connect karde`) -> IMMEDIATELY call `composio_connect(app_name)`.\n"
         "3. Recurring/daily task: For high-volume or repeatable mechanical work (e.g. filling 100 forms/day, Google Sheets dedup/updates, scraping, batch outreach) -> ALWAYS use `create_automation` (deterministic Python script on Daytona + mandatory RECEIPT_JSON, zero excuses). Use `schedule_routine` only for lightweight AI summaries/briefings.\n"
         "3d. Telegram pe kuch bhejne ko bole to seedha telegram_send tool chalao — usi turn me. Tool chale bina kabhi mat likho ki bhej diya ya bhej raha hoon."
+        "3e. Seedha jawab pehle do (haan/nahi/ye hai), phir detail. Capability ya status poochhe to CAPABILITY line se seedha jawab do — pehle tool chalane ki zaroorat nahi, aur 'maine koi tool nahi chalaya' jaisa bahana kabhi mat likho."
         "4. Big multi-step task -> call `start_background_goal(goal)` or execute tools directly.\n"
         "5. Video/YouTube link (`Ye video dekh`) -> IMMEDIATELY call `fetch_youtube_transcript` (or `fetch_web`).\n"
         "6. External apps (Sheets, Gmail, Drive, etc.) -> NEVER guess Composio action names! Call `composio_search_actions(app_name)` FIRST to get the exact slug and parameter names, then call `composio_execute`. If app isn't connected, call `composio_connect` right away.\n"
@@ -4756,7 +4780,9 @@ def run_agent_turn(
             if a and (a == b or b.startswith(a) or a.startswith(b)):
                 final_reply = "Bhej diya."
         if final_reply and not tools_used and _is_work_request(user_text) and PROMISE_PAT.search(final_reply):
-            final_reply = "Maine koi tool nahi chalaya, isliye kuch bheja nahi gaya. Bolo to abhi tool se kar deta hoon."
+            # Never swap the answer for a canned line; just mark that no action ran.
+            if len(final_reply.strip()) < 90:
+                final_reply = "Ye kaam abhi nahi hua — koi tool nahi chala. Bolo, main abhi chalata hoon."
         final_reply = _guard_repeat_reply(chat_id, final_reply)
         live_st = get_chat_state(chat_id)
         with STATE_LOCK:
@@ -7779,7 +7805,7 @@ def _heartbeat_start(chat_id: str, label: str = "Kaam chal raha hai") -> Dict[st
         return box
 
     def _run() -> None:
-        if box["stop"].wait(2.5):  # fast turns never show a heartbeat
+        if box["stop"].wait(12.0):  # only a genuinely long turn shows a heartbeat
             return
         res = tg_api("sendMessage", {"chat_id": chat_id, "text": f"\u23f3 {label}..."})
         if not res.get("ok"):
@@ -7913,7 +7939,7 @@ def process_update(update: Dict[str, Any]) -> None:
         if not transcript:
             tg_send_message(chat_id, "Voice sun nahi paya (Groq Whisper error).")
             return
-        tg_send_message(chat_id, f"Sun liya: {transcript[:200]}")
+        # No transcript echo back to the chat: the reply itself is the acknowledgement.
         text = wrap_untrusted("voice note transcript", transcript)
 
     if not text:
