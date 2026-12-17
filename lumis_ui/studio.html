@@ -212,10 +212,19 @@ function toast(msg) {
 }
 async function api(path, body) {
   const opts = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
-  const res = await fetch(q(path), opts);
-  const data = await res.json().catch(() => ({ok: false, error: 'Bad response'}));
-  if (!res.ok && data.error) toast(data.error);
-  return data;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(q(path), opts);
+      const text = await res.text();
+      const data = JSON.parse(text);
+      if (!res.ok && data.error) toast(data.error);
+      return data;
+    } catch (e) {
+      if (attempt === 1) { toast('Network hiccup, tap again'); return {ok: false, error: 'Bad response'}; }
+      await new Promise(r => setTimeout(r, 800));
+    }
+  }
+  return {ok: false, error: 'Bad response'};
 }
 function tab(name) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -523,8 +532,9 @@ async function markAllRead() {
 }
 
 /* ---------- more: export + computer ---------- */
-async function loadOverview() {
+async function loadOverview(retry) {
   const d = await api('/api/p5/overview');
+  if (d && !d.ok && !retry) { setTimeout(() => loadOverview(true), 1500); return; }
   if (d && d.ok) {
     document.getElementById('storeBadge').textContent = d.store;
     document.getElementById('aboutLine').textContent =
