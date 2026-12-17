@@ -5269,6 +5269,10 @@ def group_messages(group_id: str, limit: int = 40) -> List[Dict[str, Any]]:
             ).strip()
         if "NO_RESPONSE" in text:
             text = "\n".join(line for line in text.splitlines() if "NO_RESPONSE" not in line).strip()
+        if not text:
+            # Nothing left once the notice and the silence marker are gone: an
+            # empty bubble is noise, so the row is skipped on read.
+            continue
         out.append(
             {
                 "id": str(r.get("id", "")),
