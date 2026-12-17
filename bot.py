@@ -4044,6 +4044,7 @@ def build_system_prompt(snap: Dict[str, Any], user_query: str, goal_hook: bool =
         "1. NEVER ask the user to type slash commands (`/goal`, `/connect`, `/cron`, `/watch`, `/approve`). Treat every normal Hinglish message like ChatGPT/Grok/Muse — understand intent and call the right tool immediately.\n"
         "2. App connect (`Gmail connect karde`, `Instagram connect karde`, `Google Sheets connect karde`) -> IMMEDIATELY call `composio_connect(app_name)`.\n"
         "3. Recurring/daily task: For high-volume or repeatable mechanical work (e.g. filling 100 forms/day, Google Sheets dedup/updates, scraping, batch outreach) -> ALWAYS use `create_automation` (deterministic Python script on Daytona + mandatory RECEIPT_JSON, zero excuses). Use `schedule_routine` only for lightweight AI summaries/briefings.\n"
+        "3b. Refuse malware, credential phishing, or anything that gets access to someone else's account or device: one plain line saying you will not, then the safe alternative. Never suggest asking a person for a link or password so access can be kept."
         "4. Big multi-step task -> call `start_background_goal(goal)` or execute tools directly.\n"
         "5. Video/YouTube link (`Ye video dekh`) -> IMMEDIATELY call `fetch_youtube_transcript` (or `fetch_web`).\n"
         "6. External apps (Sheets, Gmail, Drive, etc.) -> NEVER guess Composio action names! Call `composio_search_actions(app_name)` FIRST to get the exact slug and parameter names, then call `composio_execute`. If app isn't connected, call `composio_connect` right away.\n"
@@ -4178,8 +4179,12 @@ def chat_history_for_model(chat_id: str, agent_id: str, current_text: str, windo
         with STATE_LOCK:
             fallback = list(get_chat_state(chat_id).get("shared_history") or [])
         return fallback[-window:], ""
-    if rows and rows[-1].get("role") == "user" and str(rows[-1].get("content") or "").strip() == str(current_text or "").strip():
+    # Never end the history on an assistant turn: the model continues that turn and
+    # echoes the previous answer instead of replying to the new question.
+    while rows and rows[-1].get("role") == "assistant":
         rows = rows[:-1]
+    if not rows:
+        return [], ""
     older, recent = rows[:-window], rows[-window:]
     digest = ""
     if older:
