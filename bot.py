@@ -6536,6 +6536,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
                 return
             clean = ((qs.get("clean") or [""])[0] or "") == "1"
+            what = ((qs.get("what") or [""])[0] or "sandboxes").strip().lower()
             out: Dict[str, Any] = {"ok": False, "enabled": bool(DAYTONA and DAYTONA.enabled)}
             try:
                 client = DAYTONA.client if DAYTONA else None
@@ -6569,7 +6570,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                                 for x in items[:40]
                             ]
                             out[f"{label}_count"] = len(items)
-                            if clean:
+                            if clean and what in ("snapshots", "all"):
                                 gone = []
                                 for x in items:
                                     try:
@@ -6590,7 +6591,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                     rows.append(info)
                 out["count"] = len(rows)
                 out["sandboxes"] = rows[:40]
-                if clean:
+                if clean and what in ("sandboxes", "all"):
                     deleted, errors = [], []
                     for sb in sandboxes:
                         sid = str(getattr(sb, "id", "") or "")
