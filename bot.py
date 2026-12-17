@@ -6529,6 +6529,60 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(body_bytes)
             return
 
+        if parsed.path == "/api/daytona/disk":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            clean = ((qs.get("clean") or [""])[0] or "") == "1"
+            out: Dict[str, Any] = {"ok": False, "enabled": bool(DAYTONA and DAYTONA.enabled)}
+            try:
+                client = DAYTONA.client if DAYTONA else None
+                out["client_api"] = [a for a in dir(client) if not a.startswith("_")][:60] if client else []
+                out["v0_api"] = [a for a in dir(client.v0) if not a.startswith("_")][:60] if client and getattr(client, "v0", None) else []
+                sandboxes = []
+                for meth in ("list", "list_sandboxes"):
+                    fn = getattr(client, meth, None) if client else None
+                    if callable(fn):
+                        try:
+                            sandboxes = list(fn() or [])
+                            out["listed_with"] = meth
+                            break
+                        except Exception as exc:
+                            out.setdefault("list_errors", []).append(f"{meth}: {redact_secrets(str(exc))[:120]}")
+                rows = []
+                for sb in sandboxes:
+                    info = {
+                        "id": str(getattr(sb, "id", "") or ""),
+                        "state": str(getattr(sb, "state", "") or getattr(sb, "status", "") or ""),
+                        "created": str(getattr(sb, "created_at", "") or ""),
+                    }
+                    rows.append(info)
+                out["count"] = len(rows)
+                out["sandboxes"] = rows[:40]
+                if clean:
+                    deleted, errors = [], []
+                    for sb in sandboxes:
+                        sid = str(getattr(sb, "id", "") or "")
+                        try:
+                            sb.delete()
+                            deleted.append(sid)
+                        except Exception as exc:
+                            errors.append(f"{sid}: {redact_secrets(str(exc))[:100]}")
+                    out["deleted"] = deleted
+                    out["delete_errors"] = errors
+                out["ok"] = True
+            except Exception as exc:
+                out["error"] = redact_secrets(str(exc))[:200]
+            body_bytes = json.dumps(out, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body_bytes)
+            return
+
         if parsed.path == "/api/approval-policy":
             if not self._check_key(qs):
                 self.send_response(403)
