@@ -191,6 +191,23 @@ def inject_wire_js(html: str) -> str:
     return html + WIRE_TAG
 
 
+SW_REGISTER_TAG = (
+    '<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){'
+    'navigator.serviceWorker.register("/sw.js").catch(function(){});});}</script>'
+)
+
+
+def inject_pwa(html: str) -> str:
+    """Make a Stitch screen installable without touching the design file itself."""
+    if not html or 'rel="manifest"' in html:
+        return html
+    if "</head>" in html:
+        html = html.replace("</head>", PWA_HEAD_TAGS + "</head>", 1)
+    if "</body>" in html:
+        html = html.replace("</body>", SW_REGISTER_TAG + "\n</body>", 1)
+    return html
+
+
 def read_design_screen(slug: str) -> str:
     name = DESIGN_SCREENS.get((slug or "").strip().lower())
     if not name:
@@ -6052,6 +6069,24 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.wfile.write(mascot_blob)
             return
 
+        if parsed.path == "/sw.js":
+            sw_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sw.js")
+            try:
+                with open(sw_path, "rb") as fh:
+                    blob = fh.read()
+            except Exception:
+                self.send_response(404)
+                self.end_headers()
+                self.wfile.write(b"not found")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Service-Worker-Allowed", "/")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(blob)
+            return
+
         if parsed.path in ("/manifest.json", "/static/icon-192.png", "/static/icon-512.png", "/static/apple-touch-icon.png", "/static/mascot-64.png"):
             static_map = {
                 "/manifest.json": ("manifest.json", "application/manifest+json; charset=utf-8"),
@@ -6197,7 +6232,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 ui_html = read_lumis_ui() or render_mobile_app_html(provided_key)
             else:
                 slug = parsed.path[len("/app/"):].strip("/").lower() if parsed.path != "/app" else "chat"
-                ui_html = inject_wire_js(read_design_screen(slug))
+                ui_html = inject_pwa(inject_wire_js(read_design_screen(slug)))
                 if not ui_html:
                     self.send_response(404)
                     self.send_header("Content-Type", "text/plain; charset=utf-8")
