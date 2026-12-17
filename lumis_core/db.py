@@ -363,6 +363,22 @@ def delete_messages(agent_id: str) -> int:
     return _guard("delete_messages", 0, _do)
 
 
+def prune_messages(agent_id: str, keep: int = 2000) -> int:
+    """Keep the newest `keep` rows per agent so the table cannot grow forever."""
+    agent_id = str(agent_id or DEFAULT_AGENT_ID)[:32]
+
+    def _do() -> int:
+        with _connection() as conn:
+            cur = conn.execute(
+                "DELETE FROM messages WHERE agent_id=%s AND id NOT IN ("
+                "SELECT id FROM messages WHERE agent_id=%s ORDER BY created_at DESC, id DESC LIMIT %s)",
+                (agent_id, agent_id, int(keep)),
+            )
+            return int(cur.rowcount or 0)
+
+    return _guard("prune_messages", 0, _do)
+
+
 def activity() -> Optional[Dict[str, Dict[str, Any]]]:
     """Per-agent message count plus the newest message, straight from the table."""
     def _do() -> Dict[str, Dict[str, Any]]:
