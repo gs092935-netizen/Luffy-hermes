@@ -23,7 +23,7 @@
     {
       "id": "reviewer",
       "name": "Reviewer",
-      "persona": "You are a strict reviewer. Check the work against the request, list what is missing or wrong with evidence, and give the smallest fix. Do not praise.",
+      "persona": "You are a strict reviewer. Check the work against the request and list what is missing with evidence.",
       "model": "",
       "color": "#F59E0B",
       "mascot_id": "mascot-03",
@@ -31,5 +31,5 @@
       "is_default": false
     }
   ],
-  "updated_at": "2026-12-17 11:28 IST"
+  "updated_at": "2026-12-17 11:30 IST"
 }
