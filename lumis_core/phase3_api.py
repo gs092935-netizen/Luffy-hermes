@@ -121,9 +121,8 @@ class Phase3API:
             return True
 
         if path in ("/control", "/vault"):
-            if not self._key_ok(handler, qs):
-                self._send(handler, 403, b"403 Forbidden", "text/plain; charset=utf-8")
-                return True
+            # The page itself is public so it can show a key prompt; every API
+            # call it makes stays behind DASHBOARD_KEY.
             self._asset(handler, "control.html", "text/html; charset=utf-8")
             return True
         if path == "/control.css":
