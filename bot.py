@@ -4163,6 +4163,21 @@ def parse_text_tool_calls(text: str) -> Tuple[str, List[Dict[str, Any]]]:
     return clean, extracted
 
 
+def _strip_echo(reply: str, hist: List[Dict[str, str]]) -> str:
+    """Models sometimes repeat the last assistant turn before answering. Drop that copy."""
+    text = str(reply or "").strip()
+    for row in reversed(hist or []):
+        if row.get("role") != "assistant":
+            continue
+        prev = str(row.get("content") or "").strip()
+        first = prev.split("\n")[0].strip()
+        for candidate in (prev, first):
+            if len(candidate) >= 8 and text.startswith(candidate):
+                return text[len(candidate):].lstrip(" \n\t:-")
+        break
+    return text
+
+
 def chat_history_for_model(chat_id: str, agent_id: str, current_text: str, window: int = 28):
     """Real recent history from Postgres, plus a digest of anything older.
 
@@ -4179,12 +4194,8 @@ def chat_history_for_model(chat_id: str, agent_id: str, current_text: str, windo
         with STATE_LOCK:
             fallback = list(get_chat_state(chat_id).get("shared_history") or [])
         return fallback[-window:], ""
-    # Never end the history on an assistant turn: the model continues that turn and
-    # echoes the previous answer instead of replying to the new question.
-    while rows and rows[-1].get("role") == "assistant":
+    if rows and rows[-1].get("role") == "user" and str(rows[-1].get("content") or "").strip() == str(current_text or "").strip():
         rows = rows[:-1]
-    if not rows:
-        return [], ""
     older, recent = rows[:-window], rows[-window:]
     digest = ""
     if older:
@@ -4386,6 +4397,7 @@ def run_agent_turn(
                 except Exception:
                     final_reply = "Max tool turns reached — upar ka kaam save ho gaya hai, agla step bolo."
 
+        final_reply = _strip_echo(final_reply, hist_msgs)
         live_st = get_chat_state(chat_id)
         with STATE_LOCK:
             hist = live_st.setdefault("shared_history", [])
