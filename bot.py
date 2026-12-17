@@ -4479,8 +4479,9 @@ def run_agent_turn(
         if len(tools_used) >= 3 and job_mode == "censored":
             threading.Thread(target=maybe_auto_extract_skill, args=(user_text, final_reply, tools_used), daemon=True).start()
 
-        prefix = f"[{job_mode} | Job #{job_id} DONE]\n" if switched_away else ""
-        return prefix + final_reply
+        if switched_away:
+            log.info("chat %s switched mode mid-job; job %s ran as %s", chat_id, job_id, job_mode)
+        return final_reply
     except Exception:
         with STATE_LOCK:
             ACTIVE_JOBS[job_id]["status"] = "ERROR"
