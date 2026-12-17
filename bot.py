@@ -4162,6 +4162,33 @@ def parse_text_tool_calls(text: str) -> Tuple[str, List[Dict[str, Any]]]:
     return clean, extracted
 
 
+def chat_history_for_model(chat_id: str, agent_id: str, current_text: str, window: int = 28):
+    """Real recent history from Postgres, plus a digest of anything older.
+
+    In-memory history dies on every deploy, which read as "bot context bhool gaya".
+    """
+    rows: List[Dict[str, str]] = []
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        try:
+            rows = LUMIS_DB.messages_for_agent(agent_id, limit=window + 60) or []
+        except Exception as exc:
+            log.warning("history read failed for %s: %s", agent_id, redact_secrets(str(exc))[:120])
+            rows = []
+    if not rows:
+        with STATE_LOCK:
+            fallback = list(get_chat_state(chat_id).get("shared_history") or [])
+        return fallback[-window:], ""
+    if rows and rows[-1].get("role") == "user" and str(rows[-1].get("content") or "").strip() == str(current_text or "").strip():
+        rows = rows[:-1]
+    older, recent = rows[:-window], rows[-window:]
+    digest = ""
+    if older:
+        asks = [str(r.get("content") or "").strip().replace("\n", " ")[:120] for r in older if r.get("role") == "user"]
+        if asks:
+            digest = "\n".join(f"- {a}" for a in asks[-12:])
+    return [{"role": r["role"], "content": str(r.get("content") or "")[:4000]} for r in recent], digest
+
+
 def run_agent_turn(
     chat_id: str,
     user_text: str,
@@ -4229,7 +4256,15 @@ def run_agent_turn(
                 {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}},
             ]
 
-        messages: List[Dict[str, Any]] = [{"role": "system", "content": sys_prompt}] + snap["history"] + [
+        hist_msgs, older_digest = chat_history_for_model(chat_id, bot_id, user_text)
+        if older_digest:
+            sys_prompt = (
+                sys_prompt
+                + "\n\n## PEHLE KI BAAT-CHEET (is chat ke purane messages ka summary)\n"
+                + older_digest
+                + "\nInhe yaad rakho; user purani baat poochhe to isi se jawab do."
+            )
+        messages: List[Dict[str, Any]] = [{"role": "system", "content": sys_prompt}] + hist_msgs + [
             {"role": "user", "content": user_msg_content}
         ]
 
