@@ -2570,7 +2570,10 @@ def call_llm(
             headers["X-Pinggy-No-Screen"] = "true"
             headers["ngrok-skip-browser-warning"] = "true"
             headers["bypass-tunnel-reminder"] = "true"
-        st, resp = http_json(url, method="POST", headers=headers, payload=payload, timeout=90)
+        # Cold self-hosted tunnels take 30-35s to wake and long answers run past a
+        # minute, so a short read timeout looks like "uncensored is broken".
+        tunnel = any(t in url.lower() for t in ("pinggy", "ngrok", "loca.lt", "trycloudflare"))
+        st, resp = http_json(url, method="POST", headers=headers, payload=payload, timeout=180 if tunnel else 120)
         if st != 200:
             body = str(resp)[:400]
             offline = (not st) or "ERR_NGROK_3200" in body or "is offline" in body or "tunnel" in body.lower()
@@ -2762,7 +2765,7 @@ def call_llm(
         url = _normalize_openai_base(raw_url)
         if not url:
             errors.append(f"{mode}: no custom endpoint configured")
-        elif not _endpoint_alive(url, "ollama"):
+        elif not (_endpoint_alive(url, "ollama", timeout=30) or (time.sleep(4) or _endpoint_alive(url, "ollama", timeout=30))):
             errors.append(f"{mode}: endpoint offline")
             log.warning("%s endpoint offline, falling back to cloud providers", mode)
         else:
