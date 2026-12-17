@@ -1,1 +1,0 @@
-Balanced 24/7 personal AI operator — coding, research, automation, daily ops.
