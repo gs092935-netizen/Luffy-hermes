@@ -3795,7 +3795,13 @@ def execute_tool(
                 return "cloud_browser: url chahiye."
             res = cloud_browse(target_url, int(args.get("wait_ms") or 2500))
             if not res:
-                return "cloud_browser: cloud browser engine available nahi hai (STEEL_API_KEY / DAYTONA_API_KEY)."
+                # The headless engine can be down (Steel CDP drop, no chromium in the
+                # image). Still return the page so the turn is not wasted.
+                fallback = fetch_web_via_cloud(target_url)
+                return (
+                    "[cloud browser engine fail hua, HTTP fallback se page padha]\n"
+                    + str(fallback or "Page bhi nahi khula.")
+                )[:6000]
             page_text = str(res.get("text") or "")[:4000]
             shot = res.get("screenshot") or res.get("screenshot_b64") or ""
             note = "\n[screenshot captured]" if shot else ""
