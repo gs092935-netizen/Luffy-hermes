@@ -4835,14 +4835,7 @@ def scheduler_loop() -> None:
                     pstate["last_slot"] = slot_key
                     BRAIN.write("brain/proactive_state.json", json.dumps(pstate, indent=2), "proactive: slot")
                     if hhmm == "09:30":
-                        p_prompt = (
-                            "Morning check-in for Vikram, max 5 lines, in English. "
-                            "First read brain/automations/registry.json and use ONLY the real numbers from each "
-                            "automation's last_receipt (final_appended / target_count, status, reason, steps). "
-                            "Report each scheduled automation as it actually went: if final_appended is 0 or status "
-                            "is failed/not_implemented, say plainly that the run produced nothing and give its reason. "
-                            "Never claim or imply work that the receipts do not show. Then give 1 concrete next action."
-                        )
+                        p_prompt = morning_brief_prompt()
                     else:
                         p_prompt = (
                             "Proactive evening wrap-up for Vikram in crisp Hinglish (max 4 lines): "
@@ -5189,6 +5182,41 @@ def persist_chat_turn(agent_id: str, user_text: str, reply: str, meta: Optional[
             LUMIS_DB.add_message(agent_id, "assistant", reply)
     except Exception as exc:
         log.warning("chat persist failed for %s: %s", agent_id, redact_secrets(str(exc))[:160])
+
+
+def automation_receipts_digest() -> str:
+    """Real numbers from the registry, so a brief never invents a run's result."""
+    lines = []
+    for slug, entry in (load_automations() or {}).items():
+        rc = entry.get("last_receipt") or {}
+        if not isinstance(rc, dict):
+            rc = {}
+        bits = [f"{slug} (schedule {entry.get('time_ist', '?')} IST, status {entry.get('last_status', 'never run')})"]
+        if rc:
+            bits.append(
+                f"raw_found={rc.get('raw_found')} mx_verified={rc.get('mx_verified')} "
+                f"after_dedupe={rc.get('after_dedupe')} final_appended={rc.get('final_appended')} "
+                f"target={rc.get('target_count')} sheet_rows={rc.get('sheet_rows_appended')}"
+            )
+            if rc.get("status"):
+                bits.append(f"run_status={rc.get('status')}")
+            if rc.get("reason"):
+                bits.append(f"reason={str(rc.get('reason'))[:160]}")
+            failed = [st for st in (rc.get("steps") or []) if st.get("status") in ("failed", "empty", "not_configured")]
+            if failed:
+                bits.append("problem_steps=" + "; ".join(f"{st.get('step')}:{st.get('status')}:{str(st.get('detail'))[:80]}" for st in failed[:3]))
+        lines.append(" | ".join(bits))
+    return "\n".join(lines) or "no automations registered"
+
+
+def morning_brief_prompt() -> str:
+    return (
+        "Morning check-in for Vikram, max 5 lines, in English.\n"
+        "Here are the real automation receipts from the database:\n"
+        + automation_receipts_digest()
+        + "\nUse ONLY these numbers. If a run produced nothing, say that plainly with its reason. "
+        "Never claim work the receipts do not show. End with 1 concrete next action."
+    )
 
 
 def conv_state() -> Dict[str, Any]:
@@ -5804,6 +5832,21 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
+        if parsed.path == "/api/brief/preview":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            payload = {"ok": True, "prompt": morning_brief_prompt(), "digest": automation_receipts_digest()}
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
             return
 
         if parsed.path == "/api/conversations":
