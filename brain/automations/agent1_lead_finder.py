@@ -496,9 +496,46 @@ def composio_post(path, payload):
         return None, f"{type(exc).__name__}: {exc}"
 
 
+def composio_get(path):
+    key = (os.getenv("COMPOSIO_API_KEY", "") or "").strip()
+    if not key:
+        return None, "COMPOSIO_API_KEY missing"
+    try:
+        body = http_text(
+            "https://backend.composio.dev/api/v3" + path,
+            timeout=40,
+            headers={"x-api-key": key, "User-Agent": UA},
+        )
+        return json.loads(body), ""
+    except urllib.error.HTTPError as exc:
+        return None, f"HTTP {exc.code}"
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+
+
+def discover_read_slug():
+    """Ask Composio which Sheets read action this account has, instead of guessing."""
+    data, err = composio_get("/tools?toolkit_slug=googlesheets&limit=200")
+    if err or not isinstance(data, dict):
+        step("slug_discovery", "failed", err or "no data")
+        return ""
+    items = data.get("items") or []
+    for item in items:
+        slug = str(item.get("slug") or "")
+        if "VALUES" in slug and ("GET" in slug or "BATCH_GET" in slug) and "FILTER" not in slug:
+            step("slug_discovery", "ok", f"{len(items)} tools, using {slug}")
+            return slug
+    step("slug_discovery", "empty", f"{len(items)} tools, none matched a values read")
+    return ""
+
+
 def READ_ATTEMPTS(tab):
     """The Sheets read action is the one slug this account answers; try in order."""
-    return [
+    discovered = discover_read_slug()
+    attempts = []
+    if discovered:
+        attempts.append((discovered, {"spreadsheet_id": SPREADSHEET_ID, "ranges": [f"{tab}!A1:F2000"]}))
+    return attempts + [
         ("GOOGLESHEETS_BATCH_GET", {"spreadsheet_id": SPREADSHEET_ID, "ranges": [f"{tab}!A1:F2000"]}),
         ("GOOGLESHEETS_GET_BATCH_VALUES", {"spreadsheet_id": SPREADSHEET_ID, "ranges": [f"{tab}!A1:F2000"]}),
         ("GOOGLESHEETS_VALUES_GET", {"spreadsheet_id": SPREADSHEET_ID, "range": f"{tab}!A1:F2000"}),
@@ -535,9 +572,10 @@ def fetch_master_tracker_data():
                 used = slug
                 break
         if not used:
-            step(f"tracker_read:{tab}", "failed", err or "no data")
+            step(f"tracker_read:{tab}", "failed", f"{err} :: {str(data)[:220]}")
             continue
         values = _values_from(data)
+        step(f"tracker_read:{tab}", "ok", f"slug={used} rows={len(values)}")
         for row in values:
             for cell in row or []:
                 if isinstance(cell, str) and "@" in cell:
