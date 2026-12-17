@@ -5550,6 +5550,8 @@ def persist_chat_turn(agent_id: str, user_text: str, reply: str, meta: Optional[
             LUMIS_DB.add_message(agent_id, "user", user_text, meta or None)
         if reply:
             LUMIS_DB.add_message(agent_id, "assistant", reply)
+        if int(time.time()) % 20 == 0:
+            LUMIS_DB.prune_messages(agent_id, keep=2000)
     except Exception as exc:
         log.warning("chat persist failed for %s: %s", agent_id, redact_secrets(str(exc))[:160])
 
