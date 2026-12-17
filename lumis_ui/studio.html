@@ -185,7 +185,6 @@ th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06
       <div class="screen" id="pcScreen"><div class="hint">No live session yet.</div></div>
       <div class="row wrap">
         <button class="btn" id="pcTakeover" onclick="pcTakeover()" disabled>Take over</button>
-        <a class="btn ghost" id="pcOpen" target="_blank" rel="noopener" style="display:none">Open in new tab</a>
       </div>
       <div class="chipnote" id="pcState">Computer is off.</div>
     </div>
@@ -559,20 +558,16 @@ function renderComputer(d) {
   const screen = document.getElementById('pcScreen');
   const state = document.getElementById('pcState');
   const takeover = document.getElementById('pcTakeover');
-  const openLink = document.getElementById('pcOpen');
   const s = d.session;
   if (d.live && s) {
     state.textContent = 'Live: ' + (s.url || '') + ' · started ' + (s.started_at || '');
     takeover.disabled = !s.viewer_url;
-    if (s.viewer_url) {
-      openLink.style.display = 'inline-flex'; openLink.href = s.viewer_url;
-      if (!screen.querySelector('img') && !screen.querySelector('iframe')) showViewer(s.viewer_url);
-    } else if (!screen.querySelector('img')) {
+    if (!screen.querySelector('img')) {
       screen.innerHTML = '<div class="hint">Tap Refresh view to see the screen.</div>';
     }
   } else {
     state.textContent = 'Computer is off.';
-    takeover.disabled = true; openLink.style.display = 'none';
+    takeover.disabled = true;
     screen.innerHTML = '<div class="hint">No live session yet.</div>';
   }
 }
@@ -580,13 +575,13 @@ async function pcStart() {
   const url = document.getElementById('pc-url').value.trim() || 'https://example.com';
   toast('Starting cloud computer…');
   const d = await api('/api/p5/computer/start', {url});
-  if (d.ok) { toast('Computer live'); renderComputer({live: true, session: d.session}); if (d.session && d.session.viewer_url) showViewer(d.session.viewer_url); pcShot(); }
+  if (d.ok) { toast('Computer live'); renderComputer({live: true, session: d.session}); pcShot(); }
   else toast(d.error || 'Could not start');
 }
-function showViewer(url, live) {
+function showOffline(reason) {
   const screen = document.getElementById('pcScreen');
-  screen.innerHTML = '<span class="livebadge">' + (live ? 'You have control' : 'Live view · read only') + '</span>' +
-    '<iframe class="' + (live ? '' : 'viewonly') + '" src="' + esc(url) + '" title="Cloud computer"></iframe>';
+  screen.innerHTML = '<div class="hint">' + esc(reason) +
+    '<br><br>Steel does not allow its viewer to be embedded here, so frames are pulled by the server instead.</div>';
 }
 async function pcShot() {
   const screen = document.getElementById('pcScreen');
@@ -594,18 +589,13 @@ async function pcShot() {
   const d = await api('/api/p5/computer/shot');
   if (d.ok && d.image) {
     screen.innerHTML = '<img alt="Cloud computer screen" src="' + d.image + '">';
-  } else if (d.viewer_url) {
-    showViewer(d.viewer_url);
-    toast('Streaming the browser directly');
   } else if (!d.ok) {
+    showOffline(d.error || 'No frame yet');
     screen.innerHTML = '<div class="hint">' + esc(d.error || 'No frame') + '</div>';
   }
 }
 function pcTakeover() {
-  const link = document.getElementById('pcOpen');
-  if (!link.href) { toast('Start the computer first'); return; }
-  showViewer(link.href, true);
-  toast('You have control. Tap Refresh view to go back.');
+  toast('Take over needs the frame stream; start the computer and tap Refresh view');
 }
 async function pcStop() {
   await api('/api/p5/computer/stop', {});
