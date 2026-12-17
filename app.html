@@ -452,7 +452,7 @@ function renderAgents() {
       (unread ? '<span class="dot-unread"></span>' : '') + '</div></button>';
   }).join('');
   box.querySelectorAll('.agent-row').forEach(btn => {
-    btn.onclick = () => { haptic(); openChat(btn.dataset.id); };
+    btn.onclick = () => { haptic(); goDesignChat(btn.dataset.id); };
   });
 }
 
@@ -483,13 +483,21 @@ function openAgentSheet() {
     state.agents = d.agents || state.agents;
     closeSheet(); renderAgents(); haptic(14);
     toast('Agent ban gaya');
-    if (d.agent) openChat(d.agent.id);
+    if (d.agent) goDesignChat(d.agent.id);
   };
 }
 
 /* ---------- chat ---------- */
 function chatHistory(agentId) { return loadJson('luffy-chat:' + agentId, []); }
 function saveChat(agentId, msgs) { saveJson('luffy-chat:' + agentId, msgs.slice(-80)); }
+
+function goDesignChat(agentId) {
+  // The Stitch chat screen owns every agent's conversation now.
+  const p = new URLSearchParams();
+  if (agentId) p.set('agent', agentId);
+  if (KEY) p.set('key', KEY);
+  location.href = '/app?' + p.toString();
+}
 
 function openChat(agentId) {
   const agent = state.agents.find(a => a.id === agentId);
@@ -882,7 +890,7 @@ async function openHelpSheet() {
   $('fbBtn').onclick = () => {
     closeSheet();
     const agent = state.agents.find(a => a.id === 'luffy') || state.agents[0];
-    if (agent) openChat(agent.id);
+    if (agent) { goDesignChat(agent.id); return; }
     $('input').value = 'Feedback: ';
     $('input').focus();
   };
@@ -939,7 +947,7 @@ async function boot() {
   }
   await loadAgents();
   const demo = (location.hash || '').replace('#', '');
-  if (demo === 'chat' && state.agents[0]) openChat(state.agents[0].id);
+  if (demo === 'chat' && state.agents[0]) goDesignChat(state.agents[0].id);
   if (demo === 'newagent') openAgentSheet();
   if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js' + q).catch(() => {}); }
   setInterval(() => { if (state.tab === 'agents') loadAgents(); }, 30000);
