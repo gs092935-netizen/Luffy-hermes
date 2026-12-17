@@ -5,7 +5,7 @@
     "custom_model": "richardyoung/qwen3-14b-abliterated:q4_K_M",
     "custom2_url": "",
     "custom2_model": "huihui_ai/Qwen3.8-abliterated:27b",
-    "updated_ist": "2026-12-17 11:00 IST"
+    "updated_ist": "2026-12-17 11:07 IST"
   },
   "default": {
     "mode": "uncensored2",
@@ -13,6 +13,6 @@
     "custom_model": "richardyoung/qwen3-14b-abliterated:q4_K_M",
     "custom2_url": "",
     "custom2_model": "huihui_ai/Qwen3.8-abliterated:27b",
-    "updated_ist": "2026-12-17 11:00 IST"
+    "updated_ist": "2026-12-17 11:07 IST"
   }
 }
