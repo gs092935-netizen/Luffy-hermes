@@ -174,6 +174,7 @@ DESIGN_SCREENS = {
     "apps": "design_connect_apps.html",
     "settings": "design_settings.html",
     "create": "design_create_bot.html",
+    "routines": "design_routines.html",
 }
 WIRE_JS_PATH = os.path.join(DESIGN_DIR, "lumis_ui", "wire.js")
 PHASE2_JS_PATH = os.path.join(DESIGN_DIR, "lumis_ui", "phase2.js")
@@ -876,6 +877,12 @@ try:
 except Exception as _db_error:  # pragma: no cover - optional dependency
     LUMIS_DB = None
     log.warning("Durable Postgres layer unavailable: %s", _db_error)
+
+try:  # Phase 4: memory, routines, connector permissions, MCP, skill library
+    from lumis_core import phase4 as P4
+except Exception as _p4_error:  # pragma: no cover - optional package
+    P4 = None
+    log.warning("Phase 4 package unavailable: %s", _p4_error)
 
 # ---------------------------------------------------------------------------
 # Seed Data (Hermes + Obsidian + Playbooks + Profiles + Skills)
@@ -2162,6 +2169,7 @@ def snapshot_chat_state(chat_id: str, override_mode: Optional[str] = None, overr
     with STATE_LOCK:
         mode = override_mode or st["mode"]
         return {
+            "chat_id": chat_id,
             "mode": mode,
             "profile": override_profile or st["profile"],
             "caveman": st["caveman"],
@@ -3540,6 +3548,44 @@ def org_run_multiple_teams(chat_id: str, assignments: List[Dict[str, str]]) -> s
 
 
 
+def _p4_agent_for_chat(chat_id: str) -> str:
+    """Reverse of agent_chat_key: which bot owns this chat."""
+    target = str(chat_id or "")
+    try:
+        for agent in load_agents():
+            if agent_chat_key(agent["id"]) == target:
+                return str(agent["id"])
+    except Exception:
+        pass
+    return DEFAULT_AGENT_ID
+
+
+def _p4_boot() -> None:
+    """Wire Phase 4 to this process and start its scheduler."""
+    if P4 is None:
+        return
+    try:
+        P4.configure(
+            run_agent_turn=lambda chat_id, prompt, max_turns=6: run_agent_turn(chat_id, prompt, max_turns=max_turns or 6),
+            notify=lambda chat_id, text: tg_send_message(chat_id, text),
+            run_automation=lambda name, dry_run=False: run_automation(name, dry_run=bool(dry_run), auto_heal=True),
+            fetch=lambda url: fetch_web_clean(url, raw_mode=True),
+            brain_read=lambda path, default="": BRAIN.read(path, default),
+            brain_write=lambda path, text, message="": BRAIN.write(path, text, message or None),
+            brain_list=lambda folder: BRAIN.list_dir(folder),
+            list_agents=load_agents,
+            chat_for_agent=agent_chat_key,
+            agent_for_chat=_p4_agent_for_chat,
+            audit=lambda chat_id, event, detail: audit_log(chat_id, event, detail),
+            automations=load_automations,
+            connector_status=connectors_status,
+        )
+        P4.start()
+        log.info("Phase 4 ready: memory, routines, permissions, MCP, skills")
+    except Exception as exc:  # never block boot on phase 4
+        log.warning("Phase 4 boot failed: %s", redact_secrets(str(exc))[:200])
+
+
 def execute_tool(
     tool_name: str,
     args: Dict[str, Any],
@@ -3548,6 +3594,17 @@ def execute_tool(
     bypass_approval: bool = False,
 ) -> str:
     audit_log(chat_id, f"tool:{tool_name}", json.dumps(args, ensure_ascii=False)[:200])
+
+    if P4 is not None:
+        denied = P4.connector_denied(_p4_agent_for_chat(chat_id), tool_name, args)
+        if denied:
+            audit_log(chat_id, "security:permission_denied", f"{tool_name} for {_p4_agent_for_chat(chat_id)}")
+            return denied
+        if P4.is_agent_tool(tool_name):
+            try:
+                return P4.execute_tool(tool_name, args, chat_id)
+            except Exception as exc:
+                return f"Tool {tool_name} failed: {exc}"
 
     # Hard Command Deny List (NEVER allowed, even with approval)
     if tool_name in ("daytona_exec", "daytona_python"):
@@ -3781,6 +3838,10 @@ def build_system_prompt(snap: Dict[str, Any], user_query: str, goal_hook: bool =
     soul = BRAIN.read("brain/SOUL.md", DEFAULT_SOUL)[:MAX_SOUL_CHARS]
     user = BRAIN.read("brain/USER.md", DEFAULT_USER)[:MAX_USER_CHARS]
     memory = BRAIN.read("brain/MEMORY.md", "")[:MAX_MEMORY_CHARS]
+    if P4 is not None:
+        bot_memory = P4.memory_context(str(snap.get("chat_id") or ""), user_query)
+        if bot_memory:
+            memory = (memory + "\n\n" + bot_memory)[: MAX_MEMORY_CHARS + 1800]
     profile_name = snap.get("profile", "default")
     profile_txt = BRAIN.read(f"brain/profiles/{profile_name}.md", DEFAULT_PROFILES.get("default.md", ""))
     skills_list = [s[:-3] for s in BRAIN.list_dir("brain/skills") if s.endswith(".md")]
@@ -3856,6 +3917,12 @@ def maybe_auto_extract_skill(user_prompt: str, final_answer: str, tools_used: Li
         pass
     return None
 
+
+if P4 is not None:
+    try:
+        AGENT_TOOLS.extend(P4.agent_tools())
+    except Exception as _p4_tools_error:  # pragma: no cover
+        log.warning("Phase 4 tools unavailable: %s", _p4_tools_error)
 
 VALID_TOOL_NAMES = {t["function"]["name"] for t in AGENT_TOOLS if isinstance(t, dict) and isinstance(t.get("function"), dict)}
 
@@ -4500,6 +4567,9 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
             BRAIN.write(f"brain/profiles/{name}.md", f"Custom specialist profile: {name}", f"profile: {name}")
         st["profile"] = name
         return f"Switched profile -> `@{name}`."
+
+    if cmd in ("/mem", "/routines", "/routine", "/mcp") and P4 is not None:
+        return P4.command(chat_id, cmd, arg) or "Phase 4 command unavailable."
 
     if cmd == "/remember":
         return execute_tool("memory_save", {"fact": arg}, chat_id, bypass_approval=True) if arg else "Usage: /remember <fact>"
@@ -5353,6 +5423,8 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 return
         if STUDIO is not None and STUDIO.handle_get(self, parsed, qs):
             return
+        if P4 is not None and P4.handle_http(self, parsed.path, qs, method="GET"):
+            return
         if parsed.path in ("/", "/health"):
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -5827,6 +5899,8 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             if FLEET.handle_http(self, "POST", parsed, qs):
                 return
         if STUDIO is not None and STUDIO.handle_post(self, parsed, qs):
+            return
+        if P4 is not None and P4.handle_http(self, parsed.path, qs, method="POST"):
             return
         if parsed.path in ("/api/chat/stream", "/api/group/purge"):
             if not self._check_key(qs):
@@ -6599,6 +6673,7 @@ def main() -> None:
     threading.Thread(target=start_http_server, daemon=True).start()
     threading.Thread(target=bootstrap_brain, daemon=True).start()
     threading.Thread(target=scheduler_loop, daemon=True).start()
+    _p4_boot()
     poll_telegram()
 
 

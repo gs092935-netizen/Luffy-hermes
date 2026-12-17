@@ -257,6 +257,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
           </a>
 
+          <a href="/app/routines" data-p4-link class="px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
+            <div class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">Routines &amp; Memory</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Background routines, per-bot memory, MCP and skills</span>
+            </div>
+            <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
+          </a>
+
           <a href="#memory" class="px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md transition-colors duration-state-change ease-state-change hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
             <span data-design-text-token="body-lg" class="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface">Import memory</span>
             <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
@@ -363,4 +371,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
   </script>
 
 
+<script>
+(function(){var K=new URLSearchParams(location.search).get('key')||localStorage.getItem('luffy-key')||'';if(!K)return;
+try{localStorage.setItem('luffy-key',K);}catch(e){}
+document.querySelectorAll('[data-p4-link]').forEach(function(a){var h=a.getAttribute('href')||'';
+a.setAttribute('href',h+(h.indexOf('?')===-1?'?':'&')+'key='+encodeURIComponent(K));});})();
+</script>
 </body></html>

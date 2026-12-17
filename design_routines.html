@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>Routines &amp; Memory — Lumis</title>
+<meta name="theme-color" content="#0A0A0A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+<style>
+:root{
+  --canvas:#0A0A0A; --card:#1A1A1C; --card2:#232326; --line:rgba(245,245,245,.10); --line2:rgba(245,245,245,.16);
+  --text:#F5F5F5; --muted:rgba(245,245,245,.66); --muted2:rgba(245,245,245,.46);
+  --accent:#4C7DFF; --green:#4ADE80; --amber:#F59E0B; --red:#F87171;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--canvas);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Instrument Sans","Segoe UI",Roboto,sans-serif;
+  font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;font-size:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,select,textarea{font-family:inherit;font-size:13px;color:var(--text);background:var(--card2);
+  border:1px solid var(--line2);border-radius:10px;padding:9px 11px;width:100%;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px 40px}
+.top{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;
+  padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;background:rgba(10,10,10,.9);backdrop-filter:blur(14px)}
+.top h1{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.back{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line)}
+.tabs{display:flex;gap:7px;overflow-x:auto;padding:6px 0 14px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;font-size:12.5px;color:var(--muted);background:var(--card2);border:1px solid var(--line);
+  border-radius:999px;padding:7px 13px}
+.tab.active{color:#0A0A0A;background:var(--text);border-color:transparent;font-weight:600}
+.panel{display:none}
+.panel.active{display:block;animation:fade .16s ease}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+.card h3{margin:0 0 2px;font-size:13.5px;font-weight:600}
+.sub{font-size:12px;color:var(--muted);word-break:break-word}
+.mono{font-family:ui-monospace,"Spline Sans Mono",monospace;font-size:11.5px;color:var(--muted2)}
+.section{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;margin:16px 0 6px}
+.section .hint{font-size:11.5px;color:var(--muted2);font-weight:400}
+.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row-main{flex:1;min-width:0}
+.badge{font-size:10.5px;font-weight:600;border-radius:999px;padding:3px 8px;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
+.badge.ok{background:rgba(74,222,128,.14);color:var(--green);border-color:transparent}
+.badge.err{background:rgba(248,113,113,.14);color:var(--red);border-color:transparent}
+.badge.off{background:rgba(245,158,11,.14);color:var(--amber);border-color:transparent}
+.badge.run{background:rgba(76,125,255,.16);color:#9DBBFF;border-color:transparent}
+.btn{font-size:12px;border:1px solid var(--line2);border-radius:999px;padding:6px 11px;color:var(--text);white-space:nowrap}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--text);color:#0A0A0A;border-color:transparent;font-weight:600}
+.btn.danger{color:var(--red);border-color:rgba(248,113,113,.35)}
+.btn.ghost{color:var(--muted)}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.switch{width:42px;height:25px;border-radius:999px;background:var(--card2);border:1px solid var(--line2);position:relative;flex:0 0 42px;transition:background .15s}
+.switch:after{content:"";position:absolute;top:2px;left:2px;width:19px;height:19px;border-radius:50%;background:#9A9AA2;transition:transform .15s,background .15s}
+.switch.on{background:var(--green);border-color:transparent}
+.switch.on:after{transform:translateX(17px);background:#0A0A0A}
+.field{margin:8px 0}
+.field label{display:block;font-size:11.5px;color:var(--muted2);margin-bottom:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px}
+.chip{font-size:11.5px;border:1px solid var(--line2);border-radius:999px;padding:5px 10px;color:var(--muted)}
+.chip.active{background:var(--card2);color:var(--text);border-color:var(--line2)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:28px;z-index:60;background:#232326;border:1px solid var(--line2);
+  padding:9px 15px;border-radius:999px;font-size:12.5px;opacity:0;transition:opacity .18s;pointer-events:none;max-width:88vw;text-align:center}
+.toast.show{opacity:1}
+.empty{color:var(--muted2);font-size:12.5px;padding:10px 0}
+.loading{color:var(--muted2);font-size:12.5px;padding:18px 0;text-align:center}
+pre.out{margin:8px 0 0;padding:9px 11px;background:#111113;border:1px solid var(--line);border-radius:10px;
+  font-family:ui-monospace,monospace;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto;color:var(--muted)}
+details summary{font-size:12px;color:var(--muted);cursor:pointer;padding:4px 0}
+</style>
+</head>
+<body>
+<div class="top">
+  <button class="back" id="backBtn" aria-label="Back">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+  </button>
+  <h1>Routines &amp; Memory</h1>
+</div>
+
+<div class="wrap">
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-panel="memory">Memory</button>
+    <button class="tab" data-panel="routines">Routines</button>
+    <button class="tab" data-panel="access">Access</button>
+    <button class="tab" data-panel="mcp">MCP</button>
+    <button class="tab" data-panel="skills">Skills</button>
+  </div>
+
+  <!-- MEMORY -->
+  <section class="panel active" id="panel-memory">
+    <div class="chips" id="memBots"></div>
+    <div class="card">
+      <div class="field">
+        <label>Remember something</label>
+        <textarea id="memText" rows="2" placeholder="e.g. Boss ka tracker sheet id 1KFtBs3... hai"></textarea>
+      </div>
+      <div class="field">
+        <label>Scope</label>
+        <div class="chips" id="memScope">
+          <button class="chip active" data-scope="bot">This bot</button>
+          <button class="chip" data-scope="shared">Shared (all bots)</button>
+        </div>
+      </div>
+      <div class="btns"><button class="btn primary" id="memSave">Save memory</button>
+      <button class="btn ghost" id="memMd">MEMORY.md</button></div>
+      <pre class="out" id="memOut" hidden></pre>
+    </div>
+    <div class="section"><span>Saved memories</span><span class="hint" id="memCount"></span></div>
+    <div id="memList"><div class="loading">Loading…</div></div>
+  </section>
+
+  <!-- ROUTINES -->
+  <section class="panel" id="panel-routines">
+    <div class="section"><span>Routines</span><span class="hint" id="rtCount"></span></div>
+    <div id="rtList"><div class="loading">Loading…</div></div>
+    <div class="section"><span>Deterministic automations</span><span class="hint">receipt-based</span></div>
+    <div id="autoList"><div class="loading">Loading…</div></div>
+    <div class="section"><span>New routine</span><span class="hint">when → do</span></div>
+    <div class="card">
+      <div class="field"><label>Name</label><input id="rtName" placeholder="Daily lead finder"></div>
+      <div class="grid2">
+        <div class="field"><label>Bot</label><select id="rtBot"></select></div>
+        <div class="field"><label>Trigger</label><select id="rtTrigger">
+          <option value="cron">cron (daily time)</option>
+          <option value="interval">interval (every N min)</option>
+          <option value="webhook">webhook</option>
+          <option value="event">event</option>
+          <option value="watch">watch URL</option>
+        </select></div>
+      </div>
+      <div class="field" data-trigger="cron"><label>Time (IST)</label><input id="rtTime" placeholder="06:30"></div>
+      <div class="field" data-trigger="interval"><label>Every (minutes)</label><input id="rtEvery" placeholder="60" inputmode="numeric"></div>
+      <div class="field" data-trigger="webhook"><label>Webhook slug</label><input id="rtSlug" placeholder="inbound-lead"></div>
+      <div class="field" data-trigger="event"><label>Event</label><select id="rtEvent"></select></div>
+      <div class="field" data-trigger="watch"><label>URL to watch</label><input id="rtUrl" placeholder="https://example.com/pricing"></div>
+      <div class="field"><label>Action</label><select id="rtAction">
+        <option value="prompt">prompt the bot</option>
+        <option value="automation">run automation</option>
+        <option value="skill">run skill</option>
+        <option value="mcp">MCP tool</option>
+      </select></div>
+      <div class="field" data-action="prompt"><label>Prompt</label><textarea id="rtPrompt" rows="3" placeholder="Find 100 MX-verified emails and report the receipt"></textarea></div>
+      <div class="field" data-action="automation"><label>Automation slug</label><input id="rtAuto" placeholder="agent1_lead_finder"></div>
+      <div class="field" data-action="skill"><label>Skill slug</label><input id="rtSkill" placeholder="lead_finder_skill"></div>
+      <div class="field" data-action="mcp"><label>MCP server · tool</label>
+        <div class="grid2"><input id="rtMcpServer" placeholder="server id"><input id="rtMcpTool" placeholder="tool name"></div></div>
+      <div class="btns"><button class="btn primary" id="rtSave">Save routine</button></div>
+      <pre class="out" id="rtOut" hidden></pre>
+    </div>
+  </section>
+
+  <!-- ACCESS -->
+  <section class="panel" id="panel-access">
+    <div class="section"><span>Connector permissions</span><span class="hint">per bot</span></div>
+    <div class="chips" id="permBots"></div>
+    <div id="permList"><div class="loading">Loading…</div></div>
+    <p class="sub" style="margin-top:10px">A bot with no rule keeps its current access. Turning a connector off blocks that bot's tool calls to it and tells the bot why.</p>
+  </section>
+
+  <!-- MCP -->
+  <section class="panel" id="panel-mcp">
+    <div class="section"><span>MCP servers</span><span class="hint" id="mcpCount"></span></div>
+    <div id="mcpList"><div class="loading">Loading…</div></div>
+    <div class="section"><span>Add server</span><span class="hint">stdio or http</span></div>
+    <div class="card">
+      <div class="field"><label>Name</label><input id="mcpName" placeholder="filesystem"></div>
+      <div class="field"><label>Transport</label><select id="mcpTransport">
+        <option value="http">http</option>
+        <option value="stdio">stdio</option>
+      </select></div>
+      <div class="field" data-mcp="http"><label>Server URL</label><input id="mcpUrl" placeholder="https://example.com/mcp"></div>
+      <div class="field" data-mcp="stdio"><label>Command</label><input id="mcpCommand" placeholder="npx"></div>
+      <div class="field" data-mcp="stdio"><label>Args (space separated)</label><input id="mcpArgs" placeholder="-y @modelcontextprotocol/server-filesystem /tmp"></div>
+      <div class="btns"><button class="btn primary" id="mcpSave">Add &amp; probe</button></div>
+      <pre class="out" id="mcpOut" hidden></pre>
+    </div>
+  </section>
+
+  <!-- SKILLS -->
+  <section class="panel" id="panel-skills">
+    <div class="section"><span>Skill library</span><span class="hint" id="skillCount"></span></div>
+    <div id="skillList"><div class="loading">Loading…</div></div>
+    <div class="section"><span>Save a skill</span><span class="hint">markdown SOP</span></div>
+    <div class="card">
+      <div class="field"><label>Title</label><input id="skTitle" placeholder="Cold email opener"></div>
+      <div class="field"><label>Body</label><textarea id="skBody" rows="4" placeholder="Steps the agent should follow…"></textarea></div>
+      <div class="btns"><button class="btn primary" id="skSave">Save skill</button></div>
+      <pre class="out" id="skOut" hidden></pre>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  var KEY = params.get('key') || localStorage.getItem('luffy-key') || '';
+  if (KEY) { try { localStorage.setItem('luffy-key', KEY); } catch (e) {} }
+  var state = { bot: localStorage.getItem('p4-bot') || 'luffy', bots: [], scope: 'bot', panel: 'memory', overview: null };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    var url = '/api/p4' + path + (path.indexOf('?') === -1 ? '?' : '&') + 'key=' + encodeURIComponent(KEY);
+    var init = { method: opts.method || 'GET', headers: { 'Content-Type': 'application/json' }, cache: 'no-store' };
+    if (opts.body !== undefined) { init.body = JSON.stringify(opts.body); }
+    return fetch(url, init).then(function (r) { return r.json().catch(function () { return { ok: false, error: 'bad json' }; }); });
+  }
+  function ago(iso) {
+    if (!iso) { return 'never'; }
+    var t = Date.parse(iso);
+    if (isNaN(t)) { return String(iso).slice(0, 16); }
+    var mins = Math.round((Date.now() - t) / 60000);
+    if (mins < 1) { return 'just now'; }
+    if (mins < 60) { return mins + 'm ago'; }
+    if (mins < 1440) { return Math.round(mins / 60) + 'h ago'; }
+    return Math.round(mins / 1440) + 'd ago';
+  }
+  function triggerLabel(t) {
+    t = t || {};
+    if (t.type === 'cron') { return 'daily ' + (t.time_ist || '') + ' IST'; }
+    if (t.type === 'interval') { return 'every ' + (t.every_minutes || 60) + 'm'; }
+    if (t.type === 'webhook') { return 'webhook /' + (t.slug || ''); }
+    if (t.type === 'event') { return 'on ' + (t.event || ''); }
+    if (t.type === 'watch') { return 'watch ' + String(t.url || '').replace(/^https?:\/\//, '').slice(0, 28); }
+    return t.type || '';
+  }
+  function actionLabel(a) {
+    a = a || {};
+    if (a.type === 'automation') { return 'automation:' + (a.name || ''); }
+    if (a.type === 'skill') { return 'skill:' + (a.skill || ''); }
+    if (a.type === 'mcp') { return 'mcp:' + (a.server || '') + '/' + (a.tool || ''); }
+    return 'prompt';
+  }
+
+  /* tabs */
+  $('tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('.tab');
+    if (!b) { return; }
+    state.panel = b.dataset.panel;
+    document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t === b); });
+    document.querySelectorAll('.panel').forEach(function (p) { p.classList.toggle('active', p.id === 'panel-' + state.panel); });
+    loadPanel(state.panel);
+  });
+  $('backBtn').onclick = function () { location.href = '/app' + (KEY ? '?key=' + encodeURIComponent(KEY) : ''); };
+
+  function loadPanel(name) {
+    if (name === 'memory') { loadMemory(); }
+    if (name === 'routines') { loadRoutines(); }
+    if (name === 'access') { loadPermissions(); }
+    if (name === 'mcp') { loadMcp(); }
+    if (name === 'skills') { loadSkills(); }
+  }
+
+  /* bots */
+  function renderBotPickers() {
+    state.bots = (state.overview && state.overview.bots) || ['luffy'];
+    var chips = state.bots.map(function (b) {
+      return '<button class="chip' + (b === state.bot ? ' active' : '') + '" data-bot="' + esc(b) + '">@' + esc(b) + '</button>';
+    }).join('');
+    $('memBots').innerHTML = chips;
+    $('permBots').innerHTML = chips;
+    $('rtBot').innerHTML = state.bots.map(function (b) {
+      return '<option value="' + esc(b) + '"' + (b === state.bot ? ' selected' : '') + '>@' + esc(b) + '</option>';
+    }).join('');
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-bot]');
+    if (!b) { return; }
+    state.bot = b.dataset.bot;
+    try { localStorage.setItem('p4-bot', state.bot); } catch (err) {}
+    renderBotPickers();
+    loadPanel(state.panel);
+  });
+
+  /* memory */
+  $('memScope').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-scope]');
+    if (!b) { return; }
+    state.scope = b.dataset.scope;
+    document.querySelectorAll('#memScope .chip').forEach(function (c) { c.classList.toggle('active', c === b); });
+  });
+  $('memSave').onclick = function () {
+    var text = $('memText').value.trim();
+    if (!text) { toast('Likhna kuch hai'); return; }
+    api('/memory', { method: 'POST', body: { bot: state.bot, text: text, scope: state.scope } }).then(function (d) {
+      if (d.ok) { $('memText').value = ''; toast('Memory saved'); loadMemory(); }
+      else { toast(d.error || 'Save failed'); }
+    });
+  };
+  $('memMd').onclick = function () {
+    var out = $('memOut');
+    if (!out.hidden) { out.hidden = true; return; }
+    fetch('/api/p4/memory/md?bot=' + encodeURIComponent(state.bot) + '&key=' + encodeURIComponent(KEY), { cache: 'no-store' })
+      .then(function (r) { return r.text(); })
+      .then(function (t) { out.textContent = t; out.hidden = false; })
+      .catch(function () { toast('MEMORY.md unavailable'); });
+  };
+  function loadMemory() {
+    api('/memory?bot=' + encodeURIComponent(state.bot)).then(function (d) {
+      if (!d.ok) { $('memList').innerHTML = '<div class="empty">' + esc(d.error || 'Memory unavailable') + '</div>'; return; }
+      $('memCount').textContent = (d.counts ? d.counts.bot : 0) + ' bot · ' + (d.counts ? d.counts.shared : 0) + ' shared';
+      var rows = (d.entries || []).map(function (e) {
+        var shared = e.scope === 'shared';
+        return '<div class="card"><div class="row" style="border:0;padding:0">' +
+          '<div class="row-main"><div class="sub" style="color:var(--text)">' + esc(e.text) + '</div>' +
+          '<div class="mono">' + (shared ? 'shared' : '@' + esc(state.bot)) + ' · ' + esc(ago(e.updated_at || e.created_at)) + ' · ' + esc(e.id) + '</div></div>' +
+          '<button class="btn danger" data-forget="' + esc(e.id) + '">×</button></div></div>';
+      }).join('');
+      $('memList').innerHTML = rows || '<div class="empty">Kuch yaad nahi hai abhi. Upar se add karo.</div>';
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-forget]');
+    if (!b) { return; }
+    api('/memory', { method: 'POST', body: { bot: state.bot, action: 'forget', id: b.dataset.forget } }).then(function (d) {
+      toast(d.ok ? 'Forgotten' : 'Not found');
+      loadMemory();
+    });
+  });
+
+  /* routines */
+  function syncForm() {
+    var trig = $('rtTrigger').value;
+    document.querySelectorAll('[data-trigger]').forEach(function (el) { el.hidden = el.dataset.trigger !== trig; });
+    var act = $('rtAction').value;
+    document.querySelectorAll('[data-action]').forEach(function (el) { el.hidden = el.dataset.action !== act; });
+  }
+  $('rtTrigger').onchange = syncForm;
+  $('rtAction').onchange = syncForm;
+  $('rtSave').onclick = function () {
+    var name = $('rtName').value.trim();
+    if (!name) { toast('Name chahiye'); return; }
+    var body = {
+      name: name, bot_id: $('rtBot').value,
+      trigger: { type: $('rtTrigger').value },
+      action: { type: $('rtAction').value }
+    };
+    var t = body.trigger.type;
+    if (t === 'cron') { body.trigger.time_ist = $('rtTime').value.trim() || '09:00'; }
+    if (t === 'interval') { body.trigger.every_minutes = parseInt($('rtEvery').value || '60', 10); }
+    if (t === 'webhook') { body.trigger.slug = $('rtSlug').value.trim(); }
+    if (t === 'event') { body.trigger.event = $('rtEvent').value; }
+    if (t === 'watch') { body.trigger.url = $('rtUrl').value.trim(); }
+    var a = body.action.type;
+    if (a === 'prompt') { body.action.prompt = $('rtPrompt').value.trim(); }
+    if (a === 'automation') { body.action.name = $('rtAuto').value.trim(); }
+    if (a === 'skill') { body.action.skill = $('rtSkill').value.trim(); }
+    if (a === 'mcp') { body.action.server = $('rtMcpServer').value.trim(); body.action.tool = $('rtMcpTool').value.trim(); }
+    api('/routines', { method: 'POST', body: body }).then(function (d) {
+      var out = $('rtOut');
+      if (d.ok) {
+        $('rtName').value = '';
+        var r = d.routine || {};
+        var hook = (r.trigger && r.trigger.type === 'webhook') ? (' · hook /api/p4/hooks/' + r.trigger.slug + '?token=' + r.trigger.token) : '';
+        toast('Routine saved' + hook);
+        loadRoutines();
+      } else {
+        out.textContent = d.error || 'Save failed';
+        out.hidden = false;
+      }
+    });
+  };
+  function loadRoutines() {
+    api('/routines').then(function (d) {
+      if (!d.ok) { $('rtList').innerHTML = '<div class="empty">' + esc(d.error || 'Routines unavailable') + '</div>'; return; }
+      if (d.events && d.events.length) {
+        $('rtEvent').innerHTML = d.events.map(function (ev) { return '<option value="' + esc(ev) + '">' + esc(ev) + '</option>'; }).join('');
+      }
+      var items = d.routines || [];
+      $('rtCount').textContent = items.length + ' saved · ' + ((d.stats && d.stats.enabled) || 0) + ' on';
+      $('rtList').innerHTML = items.map(function (r) {
+        var status = r.last_status === 'error' ? 'err' : (r.last_status === 'success' ? 'ok' : '');
+        return '<div class="card"><div class="row" style="border:0;padding:0;align-items:flex-start">' +
+          '<div class="row-main"><h3>' + esc(r.name) + '</h3>' +
+          '<div class="sub">@' + esc(r.bot_id) + ' · ' + esc(triggerLabel(r.trigger)) + ' → ' + esc(actionLabel(r.action)) + '</div>' +
+          '<div class="mono">' + (r.enabled ? 'ON' : 'PAUSED') + ' · last ' + esc(ago(r.last_run_at)) + ' · ' + (r.run_count || 0) + ' runs' +
+          (r.last_output ? ' · ' + esc(String(r.last_output).slice(0, 90)) : '') + '</div></div>' +
+          '<span class="badge ' + status + '">' + esc(r.last_status || 'never') + '</span></div>' +
+          '<div class="btns">' +
+          '<button class="btn" data-rt="' + esc(r.id) + '" data-op="' + (r.enabled ? 'pause' : 'resume') + '">' + (r.enabled ? 'Pause' : 'Resume') + '</button>' +
+          '<button class="btn" data-rt="' + esc(r.id) + '" data-op="test">Test</button>' +
+          '<button class="btn" data-rt="' + esc(r.id) + '" data-op="run">Run now</button>' +
+          '<button class="btn ghost" data-rt="' + esc(r.id) + '" data-op="history">History</button>' +
+          '<button class="btn danger" data-rt="' + esc(r.id) + '" data-op="delete">Delete</button>' +
+          '</div><pre class="out" id="out-' + esc(r.id) + '" hidden></pre></div>';
+      }).join('') || '<div class="empty">Koi routine nahi hai. Neeche se banao.</div>';
+
+      var autos = d.automations || [];
+      $('autoList').innerHTML = autos.map(function (a) {
+        var status = a.last_status === 'ERROR' ? 'err' : (a.last_status ? 'ok' : '');
+        return '<div class="card"><div class="row" style="border:0;padding:0;align-items:flex-start">' +
+          '<div class="row-main"><h3>' + esc(a.name) + '</h3><div class="sub">' + esc(triggerLabel(a.trigger)) + ' → automation</div>' +
+          '<div class="mono">last ' + esc(a.last_run_at || 'never') + ' · ' + esc(a.last_status || 'ready') + '</div></div>' +
+          '<span class="badge ' + status + '">' + esc(a.last_status || 'ready') + '</span></div>' +
+          '<div class="btns"><button class="btn" data-auto="' + esc(a.name) + '">Test run</button></div>' +
+          '<pre class="out" id="auto-out-' + esc(a.name) + '" hidden></pre></div>';
+      }).join('') || '<div class="empty">No deterministic automations saved.</div>';
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-rt]');
+    if (b) {
+      var id = b.dataset.rt, op = b.dataset.op;
+      var out = $('out-' + id);
+      if (op === 'history') {
+        api('/routines/' + encodeURIComponent(id) + '/runs').then(function (d) {
+          out.textContent = (d.runs || []).map(function (r) {
+            return r.started_at + ' · ' + r.trigger + ' · ' + r.status + ' · ' + r.duration_ms + 'ms\n' + String(r.error || r.output || '').slice(0, 400);
+          }).join('\n\n') || 'No runs yet.';
+          out.hidden = false;
+        });
+        return;
+      }
+      if (op === 'delete') {
+        if (!confirm('Delete routine ' + id + '?')) { return; }
+        api('/routines/' + encodeURIComponent(id) + '/delete', { method: 'POST', body: {} }).then(function () { loadRoutines(); toast('Deleted'); });
+        return;
+      }
+      toast(op === 'test' ? 'Testing…' : (op === 'run' ? 'Running…' : 'Saving…'));
+      api('/routines/' + encodeURIComponent(id) + '/' + op, { method: 'POST', body: {} }).then(function (d) {
+        if (d.output || d.error || d.status) {
+          out.textContent = (d.status || '') + ' ' + (d.duration_ms || 0) + 'ms\n' + String(d.output || d.error || '');
+          out.hidden = false;
+        }
+        toast(d.ok === false && d.error ? d.error : 'Done');
+        loadRoutines();
+      });
+      return;
+    }
+    var a = e.target.closest('[data-auto]');
+    if (a) {
+      var slug = a.dataset.auto;
+      var box = $('auto-out-' + slug);
+      toast('Running ' + slug + '…');
+      fetch('/api/automation/' + encodeURIComponent(slug) + '/run?key=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(function () { return fetch('/api/automation/' + encodeURIComponent(slug) + '/receipt?key=' + encodeURIComponent(KEY), { cache: 'no-store' }); })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          box.textContent = 'status: ' + (d.last_status || '?') + ' · ' + (d.last_run_ist || '') + '\n' + JSON.stringify(d.last_receipt || {}, null, 1).slice(0, 900);
+          box.hidden = false;
+        })
+        .catch(function () { toast('Automation run failed to start'); });
+    }
+  });
+
+  /* permissions */
+  function loadPermissions() {
+    api('/permissions').then(function (d) {
+      if (!d.ok) { $('permList').innerHTML = '<div class="empty">' + esc(d.error || 'Unavailable') + '</div>'; return; }
+      var rules = (d.bots || {})[state.bot] || { connectors: {}, default: 'allow' };
+      var on = rules.connectors || {};
+      $('permList').innerHTML = (d.connectors || []).map(function (c) {
+        var rule = on[c.name];
+        var allowed = rule ? !!rule.allowed : rules.default !== 'deny';
+        return '<div class="row"><div class="row-main"><div style="font-size:13px">' + esc(c.label) + '</div>' +
+          '<div class="mono">' + esc(c.name) + ' · ' + esc(c.kind) + (rule ? '' : ' · default') + '</div></div>' +
+          '<button class="switch ' + (allowed ? 'on' : '') + '" data-conn="' + esc(c.name) + '" data-allow="' + (allowed ? '0' : '1') + '"></button></div>';
+      }).join('');
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-conn]');
+    if (!b) { return; }
+    var allow = b.dataset.allow === '1';
+    api('/permissions', { method: 'POST', body: { bot: state.bot, connector: b.dataset.conn, allowed: allow } }).then(function (d) {
+      toast(d.ok ? (allow ? 'Allowed' : 'Denied') : (d.error || 'Failed'));
+      loadPermissions();
+    });
+  });
+
+  /* mcp */
+  function syncMcpForm() {
+    var t = $('mcpTransport').value;
+    document.querySelectorAll('[data-mcp]').forEach(function (el) { el.hidden = el.dataset.mcp !== t; });
+  }
+  $('mcpTransport').onchange = syncMcpForm;
+  $('mcpSave').onclick = function () {
+    var name = $('mcpName').value.trim();
+    if (!name) { toast('Name chahiye'); return; }
+    var body = { name: name, transport: $('mcpTransport').value };
+    if (body.transport === 'http') { body.url = $('mcpUrl').value.trim(); }
+    else { body.command = $('mcpCommand').value.trim(); body.args = ($('mcpArgs').value || '').split(/\s+/).filter(Boolean); }
+    toast('Saving & probing…');
+    api('/mcp', { method: 'POST', body: body }).then(function (d) {
+      var out = $('mcpOut');
+      if (!d.ok) { out.textContent = d.error || 'Save failed'; out.hidden = false; return; }
+      var p = d.probe || {};
+      out.textContent = (p.ok ? 'Connected · ' + p.tool_count + ' tools' : 'Saved but probe failed: ' + (p.error || '')) +
+        '\n' + (p.tools || []).map(function (t) { return '· ' + t.name; }).join('\n');
+      out.hidden = false;
+      loadMcp();
+    });
+  };
+  function loadMcp() {
+    api('/mcp').then(function (d) {
+      if (!d.ok) { $('mcpList').innerHTML = '<div class="empty">' + esc(d.error || 'Unavailable') + '</div>'; return; }
+      var servers = d.servers || [];
+      $('mcpCount').textContent = servers.length + ' servers · ' + ((d.stats && d.stats.tools) || 0) + ' tools';
+      $('mcpList').innerHTML = servers.map(function (s) {
+        var status = s.last_status === 'ok' ? 'ok' : (s.last_status === 'error' ? 'err' : '');
+        return '<div class="card"><div class="row" style="border:0;padding:0;align-items:flex-start">' +
+          '<div class="row-main"><h3>' + esc(s.name) + '</h3><div class="sub">' + esc(s.transport) + ' · ' + esc(s.url || s.command || '') + '</div>' +
+          '<div class="mono">' + (s.enabled ? 'ON' : 'OFF') + ' · ' + ((s.tools || []).length) + ' tools · ' + esc(ago(s.last_seen_at)) + '</div></div>' +
+          '<span class="badge ' + status + '">' + esc(s.last_status || 'new') + '</span></div>' +
+          '<div class="btns"><button class="btn" data-mcp-op="test" data-id="' + esc(s.id) + '">Probe</button>' +
+          '<button class="btn" data-mcp-op="toggle" data-id="' + esc(s.id) + '" data-enabled="' + (s.enabled ? '0' : '1') + '">' + (s.enabled ? 'Disable' : 'Enable') + '</button>' +
+          '<button class="btn danger" data-mcp-op="delete" data-id="' + esc(s.id) + '">Delete</button></div>' +
+          '<details><summary>Tools</summary><pre class="out">' + esc((s.tools || []).map(function (t) { return t.name + ' — ' + (t.description || ''); }).join('\n') || 'No tools cached. Probe it.') + '</pre></details></div>';
+      }).join('') || '<div class="empty">Koi MCP server nahi hai.</div>';
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-mcp-op]');
+    if (!b) { return; }
+    var op = b.dataset.mcpOp, id = b.dataset.id;
+    if (op === 'delete') {
+      if (!confirm('Delete MCP server ' + id + '?')) { return; }
+      api('/mcp/' + encodeURIComponent(id) + '/delete', { method: 'POST', body: {} }).then(function () { loadMcp(); toast('Deleted'); });
+      return;
+    }
+    if (op === 'toggle') {
+      api('/mcp/' + encodeURIComponent(id) + '/toggle', { method: 'POST', body: { enabled: b.dataset.enabled === '1' } }).then(function () { loadMcp(); });
+      return;
+    }
+    toast('Probing…');
+    api('/mcp/' + encodeURIComponent(id) + '/test', { method: 'POST', body: {} }).then(function (d) {
+      toast(d.ok ? 'Connected · ' + (d.tool_count || 0) + ' tools' : (d.error || 'Probe failed'));
+      loadMcp();
+    });
+  });
+
+  /* skills */
+  $('skSave').onclick = function () {
+    var title = $('skTitle').value.trim(), body = $('skBody').value.trim();
+    if (!title || !body) { toast('Title aur body dono chahiye'); return; }
+    api('/skills', { method: 'POST', body: { title: title, body: body } }).then(function (d) {
+      var out = $('skOut');
+      if (d.ok) { $('skTitle').value = ''; $('skBody').value = ''; toast('Skill saved'); loadSkills(); }
+      else { out.textContent = d.error || 'Save failed'; out.hidden = false; }
+    });
+  };
+  function loadSkills() {
+    api('/skills').then(function (d) {
+      if (!d.ok) { $('skillList').innerHTML = '<div class="empty">' + esc(d.error || 'Unavailable') + '</div>'; return; }
+      var items = d.skills || [];
+      $('skillCount').textContent = items.length + ' skills';
+      $('skillList').innerHTML = items.map(function (s) {
+        return '<div class="card"><div class="row" style="border:0;padding:0;align-items:flex-start">' +
+          '<div class="row-main"><h3>' + esc(s.title || s.slug) + '</h3><div class="sub">' + esc(s.description || '') + '</div>' +
+          '<div class="mono">' + esc(s.slug) + ' · ' + esc(s.source) + ' · ' + (s.runs || 0) + ' runs</div></div></div>' +
+          '<div class="btns"><button class="btn" data-skill-run="' + esc(s.slug) + '">Run</button>' +
+          '<button class="btn ghost" data-skill-show="' + esc(s.slug) + '">Show</button>' +
+          (s.source === 'library' ? '<button class="btn danger" data-skill-del="' + esc(s.slug) + '">Delete</button>' : '') +
+          '</div><pre class="out" id="skill-out-' + esc(s.slug) + '" hidden></pre></div>';
+      }).join('') || '<div class="empty">Koi skill nahi hai.</div>';
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var run = e.target.closest('[data-skill-run]');
+    if (run) {
+      var slug = run.dataset.skillRun;
+      var box = $('skill-out-' + slug);
+      toast('Running ' + slug + '…');
+      api('/skills/' + encodeURIComponent(slug) + '/run', { method: 'POST', body: {} }).then(function (d) {
+        box.textContent = String(d.output || d.error || '').slice(0, 2500);
+        box.hidden = false;
+      });
+      return;
+    }
+    var show = e.target.closest('[data-skill-show]');
+    if (show) {
+      var slug2 = show.dataset.skillShow;
+      var box2 = $('skill-out-' + slug2);
+      if (!box2.hidden) { box2.hidden = true; return; }
+      api('/skills/' + encodeURIComponent(slug2)).then(function (d) {
+        box2.textContent = (d.skill && d.skill.body) || d.error || '';
+        box2.hidden = false;
+      });
+      return;
+    }
+    var del = e.target.closest('[data-skill-del]');
+    if (del) {
+      var slug3 = del.dataset.skillDel;
+      if (!confirm('Delete skill ' + slug3 + '?')) { return; }
+      api('/skills/' + encodeURIComponent(slug3) + '/delete', { method: 'POST', body: {} }).then(function () { loadSkills(); toast('Deleted'); });
+    }
+  });
+
+  /* boot */
+  if (!KEY) {
+    document.querySelector('.wrap').innerHTML = '<div class="empty" style="padding:40px 0;text-align:center">Key required. Open this screen from the app.</div>';
+    return;
+  }
+  var initial = (location.hash || '').replace('#', '');
+  if (['memory', 'routines', 'access', 'mcp', 'skills'].indexOf(initial) !== -1) {
+    state.panel = initial;
+    document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t.dataset.panel === initial); });
+    document.querySelectorAll('.panel').forEach(function (p) { p.classList.toggle('active', p.id === 'panel-' + initial); });
+  }
+  api('/overview').then(function (d) {
+    state.overview = d;
+    renderBotPickers();
+    syncForm();
+    syncMcpForm();
+    loadPanel(state.panel);
+  });
+})();
+</script>
+</body>
+</html>
