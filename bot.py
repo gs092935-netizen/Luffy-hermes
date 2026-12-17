@@ -3330,6 +3330,7 @@ AGENT_TOOLS: List[Dict[str, Any]] = [
     {"type": "function", "function": {"name": "daytona_exec", "description": "Run bash on Linux cloud computer (Daytona with automatic unrestricted-internet fallback; set open_internet=true for direct live internet requests).", "parameters": {"type": "object", "properties": {"command": {"type": "string"}, "open_internet": {"type": "boolean", "default": False}, "secret_names": {"type": "array", "items": {"type": "string"}}}, "required": ["command"]}}},
     {"type": "function", "function": {"name": "daytona_python", "description": "Run Python 3 on Linux cloud computer (Daytona with automatic unrestricted-internet fallback; set open_internet=true for direct live web/API/scraping scripts).", "parameters": {"type": "object", "properties": {"code": {"type": "string"}, "open_internet": {"type": "boolean", "default": False}, "secret_names": {"type": "array", "items": {"type": "string"}}}, "required": ["code"]}}},
     {"type": "function", "function": {"name": "web_search", "description": "Search the live unrestricted real-time internet (returns real URLs, titles, and snippets). Use this whenever you need current web info, links, leads, or research.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "max_results": {"type": "integer", "default": 8}}, "required": ["query"]}}},
+    {"type": "function", "function": {"name": "telegram_send", "description": "Send a Telegram message to the user (or a given telegram chat_id). Use this instead of promising to send: it actually sends, and an approval card is raised first when the policy asks for one.", "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "chat_id": {"type": "string", "default": ""}}, "required": ["text"]}}},
     {"type": "function", "function": {"name": "fetch_web", "description": "Read any live webpage URL with unrestricted internet (output marked UNTRUSTED_DATA).", "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}}},
     {"type": "function", "function": {"name": "fetch_reddit", "description": "Search Reddit or read a thread URL.", "parameters": {"type": "object", "properties": {"query_or_url": {"type": "string"}}, "required": ["query_or_url"]}}},
     {"type": "function", "function": {"name": "fetch_youtube_transcript", "description": "Extract YouTube title + timestamped transcript.", "parameters": {"type": "object", "properties": {"url_or_id": {"type": "string"}}, "required": ["url_or_id"]}}},
@@ -3787,6 +3788,18 @@ def execute_tool(
                 inject_secrets=args.get("secret_names"),
                 open_internet=bool(args.get("open_internet", False)),
             )
+        if tool_name == "telegram_send":
+            body = str(args.get("text") or "").strip()[:3500]
+            if not body:
+                return "telegram_send: text khaali tha, kuch bheja nahi gaya."
+            target = str(args.get("chat_id") or "").strip()
+            if not re.fullmatch(r"-?\d{5,20}", target or ""):
+                target = next(iter(ALLOWED_USERS), "") or target
+            if not target:
+                return "telegram_send: koi telegram chat id nahi mila."
+            tg_send_message(target, body)
+            return f"Telegram message bhej diya (chat {target})."
+
         if tool_name == "web_search":
             return web_search(str(args.get("query", "")), int(args.get("max_results", 8) or 8))
         if tool_name == "fetch_web":
