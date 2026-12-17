@@ -194,6 +194,11 @@ def _clean_id(value: Any) -> str:
     return re.sub(r"[^a-z0-9_-]", "", str(value or "").lower())[:32]
 
 
+def _clean_model(value: Any) -> str:
+    """Model ids keep their provider prefix and slashes: groq:openai/gpt-oss-120b."""
+    return re.sub(r"[^A-Za-z0-9_.:/-]", "", str(value or ""))[:80]
+
+
 class Fleet:
     """The whole phase 2 surface. bot.py keeps one instance in FLEET."""
 
@@ -336,7 +341,7 @@ class Fleet:
         current = self.settings(bot_id)
         if "model" in patch:
             model = str(patch.get("model") or "").strip()[:80]
-            current["model"] = "" if model.lower() in ("", "default", "auto") else re.sub(r"[^A-Za-z0-9_.:-]", "", model)
+            current["model"] = "" if model.lower() in ("", "default", "auto") else _clean_model(model)
         if "thinking" in patch:
             level = str(patch.get("thinking") or "").strip().lower()
             if level in THINKING_LEVELS:
@@ -344,7 +349,7 @@ class Fleet:
         if "fallback_models" in patch and isinstance(patch.get("fallback_models"), list):
             seen: List[str] = []
             for item in patch["fallback_models"]:
-                name = re.sub(r"[^A-Za-z0-9_.:-]", "", str(item or ""))[:80]
+                name = _clean_model(str(item or ""))
                 if name and name != current.get("model") and name not in seen:
                     seen.append(name)
             current["fallback_models"] = seen[:4]
@@ -473,6 +478,8 @@ class Fleet:
         chosen = str(self.settings(bot_id).get("model") or "")
         if not chosen:
             return fallback
+        if chosen.startswith("groq:"):
+            return chosen.split(":", 1)[1] or fallback
         fn = self.d.get("profiles")
         try:
             for profile in (fn() if callable(fn) else []) or []:
@@ -946,6 +953,17 @@ class Fleet:
                 rows.append({"id": pid, "label": f"{pid} ({profile.get('model') or profile.get('provider') or ''})"})
         except Exception:
             rows = []
+        chain = self.d.get("groq_models")
+        try:
+            for model in (chain() if callable(chain) else []) or []:
+                model = str(model or "").strip()
+                if not model:
+                    continue
+                entry = {"id": "groq:" + model, "label": "Groq \u00b7 " + model}
+                if all(row["id"] != entry["id"] for row in rows):
+                    rows.append(entry)
+        except Exception:
+            pass
         return rows
 
     def tool_groups_payload(self) -> List[Dict[str, Any]]:
