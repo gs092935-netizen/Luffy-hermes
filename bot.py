@@ -5157,7 +5157,7 @@ def stream_groq_reply(agent: Dict[str, Any], message: str, emit) -> str:
     return ""
 
 
-def persist_chat_turn(agent_id: str, user_text: str, reply: str) -> None:
+def persist_chat_turn(agent_id: str, user_text: str, reply: str, meta: Optional[Dict[str, Any]] = None) -> None:
     """Every chat turn goes to Postgres, so a Render restart keeps the history.
 
     /api/messages already prefers the messages table; brain/sessions.jsonl stays
@@ -5167,7 +5167,7 @@ def persist_chat_turn(agent_id: str, user_text: str, reply: str) -> None:
         return
     try:
         if user_text:
-            LUMIS_DB.add_message(agent_id, "user", user_text)
+            LUMIS_DB.add_message(agent_id, "user", user_text, meta or None)
         if reply:
             LUMIS_DB.add_message(agent_id, "assistant", reply)
     except Exception as exc:
@@ -5241,7 +5241,7 @@ def group_create(name: str, agent_ids: List[str]) -> Dict[str, Any]:
     return payload
 
 
-def group_messages(group_id: str, limit: int = 40) -> List[Dict[str, str]]:
+def group_messages(group_id: str, limit: int = 40) -> List[Dict[str, Any]]:
     """Group threads live in app_kv, so a group never shows up as an agent."""
     raw = app_setting_get("group_msgs:" + group_id, [])
     if isinstance(raw, str):
@@ -5250,13 +5250,51 @@ def group_messages(group_id: str, limit: int = 40) -> List[Dict[str, str]]:
         except Exception:
             raw = []
     rows = [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
-    return [{"role": str(r.get("role", "")), "text": str(r.get("text", "")), "ts": str(r.get("ts", ""))} for r in rows[-limit:]]
+    out: List[Dict[str, Any]] = []
+    for r in rows[-limit:]:
+        reactions = r.get("reactions") if isinstance(r.get("reactions"), dict) else {}
+        out.append(
+            {
+                "id": str(r.get("id", "")),
+                "role": str(r.get("role", "")),
+                "text": str(r.get("text", "")),
+                "ts": str(r.get("ts", "")),
+                "reply_to": r.get("reply_to") if isinstance(r.get("reply_to"), dict) else None,
+                "reactions": {str(k): int(v) for k, v in reactions.items() if str(k)},
+                "pinned": bool(r.get("pinned")),
+            }
+        )
+    return out
 
 
-def group_add_message(group_id: str, role: str, text: str) -> None:
+def group_add_message(group_id: str, role: str, text: str, reply_to: Optional[Dict[str, Any]] = None) -> str:
+    """Append one group message and return its id, so a reply can point at it."""
     rows = group_messages(group_id, 200)
-    rows.append({"role": str(role)[:20], "text": str(text), "ts": now_ist_str()})
+    mid = uuid.uuid4().hex[:10]
+    entry: Dict[str, Any] = {"id": mid, "role": str(role)[:20], "text": str(text), "ts": now_ist_str()}
+    if reply_to:
+        entry["reply_to"] = {
+            "id": str(reply_to.get("id", ""))[:16],
+            "name": str(reply_to.get("name", ""))[:40],
+            "text": str(reply_to.get("text", ""))[:200],
+        }
+    rows.append(entry)
     app_setting_set("group_msgs:" + group_id, rows[-200:])
+    return mid
+
+
+def group_message_update(group_id: str, message_id: str, mutate) -> bool:
+    """Reaction and pin changes rewrite one row in the stored thread."""
+    rows = group_messages(group_id, 200)
+    hit = False
+    for row in rows:
+        if str(row.get("id")) == str(message_id):
+            mutate(row)
+            hit = True
+            break
+    if hit:
+        app_setting_set("group_msgs:" + group_id, rows[-200:])
+    return hit
 
 
 def group_reply(group: Dict[str, Any], agent: Dict[str, Any], transcript: str, optional: bool = True) -> str:
@@ -5291,7 +5329,7 @@ def group_reply(group: Dict[str, Any], agent: Dict[str, Any], transcript: str, o
     )
 
 
-def group_chat(group_id: str, message: str) -> Dict[str, Any]:
+def group_chat(group_id: str, message: str, reply_to: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Boss ka message -> group ke agents baari-baari reply karte hain (max 4 turns)."""
     groups = load_groups()
     raw = next((g for g in groups if g.get("id") == group_id), None)
@@ -5303,14 +5341,18 @@ def group_chat(group_id: str, message: str) -> Dict[str, Any]:
         return {"ok": False, "error": "This group has no agents"}
     group = {"id": raw["id"], "name": raw.get("name", "Group"), "members": [{"id": m["id"], "name": m.get("name", m["id"])} for m in members]}
     history = group_messages(group_id, 20)
-    group_add_message(group_id, "user", message)
-    history.append({"role": "user", "text": message})
+    user_id = group_add_message(group_id, "user", message, reply_to)
+    history.append({"role": "user", "text": message, "reply_to": reply_to, "id": user_id})
 
     def transcript() -> str:
         lines = []
         for h in history[-12:]:
             who = "Boss" if h["role"] == "user" else h["role"].split(":", 1)[-1]
-            lines.append(f"{who}: {h['text']}")
+            quote = h.get("reply_to") or {}
+            if h["role"] == "user" and quote.get("text"):
+                lines.append(f"{who} (replying to {quote.get('name') or 'a member'}: \"{quote['text'][:160]}\"): {h['text']}")
+            else:
+                lines.append(f"{who}: {h['text']}")
         return "\n".join(lines)
 
     # Routing, the Rakazo way: a mentioned bot answers alone, otherwise every
@@ -5348,7 +5390,7 @@ def group_chat(group_id: str, message: str) -> Dict[str, Any]:
             group_add_message(group_id, card_role, handoff_text)
             replies.append({"agent_id": agent["id"], "name": speaker, "text": handoff_text,
                             "handoff": {"from": speaker, "to": handoff_to}})
-    return {"ok": True, "replies": replies}
+    return {"ok": True, "replies": replies, "user_id": user_id}
 
 
 VAULT_SEED_KEYS = [
@@ -5595,7 +5637,15 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             if LUMIS_DB is not None and LUMIS_DB.enabled():
                 rows = LUMIS_DB.agent_messages(agent["id"], limit)
                 if rows:
-                    messages = [{"role": r["role"], "text": r["content"], "ts": r["ts"]} for r in rows]
+                    messages = [
+                        {
+                            "role": r["role"],
+                            "text": r["content"],
+                            "ts": r["ts"],
+                            "reply_to": ((r.get("meta") or {}).get("reply_to") or None) if r["role"] == "user" else None,
+                        }
+                        for r in rows
+                    ]
             if not messages:
                 chat_id = agent_chat_key(agent["id"])
                 raw_log = BRAIN.read("brain/sessions.jsonl", "")
@@ -6039,6 +6089,13 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             requested_agent = re.sub(r"[^a-z0-9_-]", "", str(body.get("agent_id") or DEFAULT_AGENT_ID).lower())[:32]
             agent = next((a for a in load_agents() if a["id"] == requested_agent), None) or default_agent()
             message = str(body.get("message") or "").strip()[:4000]
+            quote = body.get("reply_to") if isinstance(body.get("reply_to"), dict) else None
+            prompt_message = message
+            if quote and str(quote.get("text") or "").strip():
+                prompt_message = (
+                    f"(Replying to {str(quote.get('name') or 'the earlier message')[:40]}: "
+                    f"\"{str(quote.get('text'))[:300]}\")\n{message}"
+                )
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -6056,7 +6113,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             reply = ""
             streamed = False
             try:
-                reply = stream_groq_reply(agent, message, emit) if message else ""
+                reply = stream_groq_reply(agent, prompt_message, emit) if message else ""
                 streamed = bool(reply)
             except Exception as exc:
                 log.warning("stream chat failed: %s", redact_secrets(str(exc)))
@@ -6066,7 +6123,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 try:
                     reply = run_agent_turn(
                         agent_chat_key(agent["id"]),
-                        message,
+                        prompt_message,
                         max_turns=MAX_AGENT_TURNS,
                         agent_persona=str(agent.get("persona", "")),
                         agent_name=str(agent.get("name", "")),
@@ -6081,7 +6138,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             if streamed and reply:
                 # Only the streamed turn is missing from the log; the fallback
                 # path went through run_agent_turn, which already stores it.
-                persist_chat_turn(agent["id"], message, reply)
+                persist_chat_turn(agent["id"], message, reply, {"reply_to": quote} if quote else None)
             try:
                 self.wfile.write((json.dumps({"done": True}) + "\n").encode("utf-8"))
                 self.wfile.flush()
@@ -6109,9 +6166,47 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
             else:
                 gid = re.sub(r"[^a-z0-9_-]", "", str(body.get("group_id", "")).lower())[:32]
                 text = str(body.get("message", "")).strip()[:2000]
-                payload = group_chat(gid, text) if (gid and text) else {"ok": False, "error": "group_id and message are required"}
+                quote = body.get("reply_to") if isinstance(body.get("reply_to"), dict) else None
+                payload = group_chat(gid, text, quote) if (gid and text) else {"ok": False, "error": "group_id and message are required"}
                 status = 200 if payload.get("ok") else 400
             self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
+        if parsed.path in ("/api/group/react", "/api/group/pin"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw_body = self.rfile.read(min(length, 16384)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw_body or "{}")
+            except Exception:
+                body = {}
+            gid = re.sub(r"[^a-z0-9_-]", "", str(body.get("group_id", "")).lower())[:32]
+            mid = re.sub(r"[^a-zA-Z0-9_-]", "", str(body.get("id", "")))[:16]
+            if not gid or not mid:
+                payload = {"ok": False, "error": "group_id and id are required"}
+            elif parsed.path == "/api/group/react":
+                emoji = str(body.get("emoji", ""))[:8]
+                def _bump(row, e=emoji):
+                    reactions = row.get("reactions") if isinstance(row.get("reactions"), dict) else {}
+                    if e:
+                        reactions[e] = int(reactions.get(e, 0)) + 1
+                    row["reactions"] = reactions
+                ok = group_message_update(gid, mid, _bump) if emoji else False
+                payload = {"ok": ok, "id": mid}
+            else:
+                def _toggle(row):
+                    row["pinned"] = not bool(row.get("pinned"))
+                ok = group_message_update(gid, mid, _toggle)
+                payload = {"ok": ok, "id": mid}
+            self.send_response(200 if payload.get("ok") else 400)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
