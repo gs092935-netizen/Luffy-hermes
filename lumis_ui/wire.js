@@ -500,15 +500,22 @@
     wrap.className = 'lumis-modal';
     var card = document.createElement('div');
     card.className = 'card';
-    card.innerHTML = '<h3>Vault</h3>' +
+    card.innerHTML = '<h3 id="lumis-vault-title">Vault</h3>' +
       '<div class="lumis-keys" id="lumis-vault-list">Loading…</div>' +
       '<label>Key name</label><input id="lumis-key-name" placeholder="GROQ_API_KEY">' +
       '<label>Value</label><input id="lumis-key-value" type="password">' +
       '<label>Category</label><select id="lumis-key-cat"><option>model</option><option>cloud</option><option>messaging</option><option>other</option></select>' +
-      '<div class="row"><button type="button" data-act="close">Close</button><button type="button" class="primary" data-act="save">Save</button></div>';
+      '<div class="row"><button type="button" data-act="close">Close</button><button type="button" data-act="seed">Import from env</button><button type="button" class="primary" data-act="save">Save</button></div>';
     wrap.appendChild(card);
     wrap.addEventListener('click', function (e) { if (e.target === wrap) { document.body.removeChild(wrap); } });
     card.querySelector('[data-act="close"]').onclick = function () { document.body.removeChild(wrap); };
+    card.querySelector('[data-act="seed"]').onclick = function () {
+      api('/api/vault/seed', { method: 'POST', body: {} }).then(function (r) {
+        var n = ((r && r.saved) || []).length;
+        toast(r && r.ok ? (n + ' keys env se vault me aa gayi') : ((r && r.error) || 'Import fail'));
+        loadVault(card);
+      });
+    };
     card.querySelector('[data-act="save"]').onclick = function () {
       var name = card.querySelector('#lumis-key-name').value.trim();
       var value = card.querySelector('#lumis-key-value').value;
@@ -527,6 +534,8 @@
     if (!list) { return; }
     api('/api/vault').then(function (d) {
       var keys = (d && d.keys) || [];
+      var title = card.querySelector('#lumis-vault-title');
+      if (title) { title.textContent = 'Vault · ' + keys.length + (keys.length === 1 ? ' key' : ' keys'); }
       if (!keys.length) {
         list.innerHTML = '<div style="opacity:.6">Abhi koi key saved nahi hai.</div>';
         return;
