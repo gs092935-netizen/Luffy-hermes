@@ -5251,6 +5251,13 @@ def group_messages(group_id: str, limit: int = 40) -> List[Dict[str, Any]]:
             raw = []
     rows = [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
     out: List[Dict[str, Any]] = []
+    missing = [r for r in rows if not str(r.get("id") or "")]
+    if missing:
+        # Older rows were written before messages carried ids; give them one so
+        # pin and react can reach them. Only the id field is added.
+        for r in missing:
+            r["id"] = uuid.uuid4().hex[:10]
+        app_setting_set("group_msgs:" + group_id, rows[-200:])
     for r in rows[-limit:]:
         reactions = r.get("reactions") if isinstance(r.get("reactions"), dict) else {}
         out.append(
@@ -5357,8 +5364,15 @@ def group_chat(group_id: str, message: str, reply_to: Optional[Dict[str, Any]] =
 
     # Routing, the Rakazo way: a mentioned bot answers alone, otherwise every
     # member gets one optional run and may stay silent with NO_RESPONSE.
+    everyone = bool(re.search(r"@everyone\b", message, re.I))
     mentioned = [m for m in members if re.search(r"@" + re.escape(str(m.get("name", ""))), message, re.I)]
-    targets = [(m, False) for m in mentioned] if mentioned else [(m, True) for m in members]
+    if everyone:
+        # @everyone is the boss asking the whole squad to answer, no one stays silent.
+        targets = [(m, False) for m in members]
+    elif mentioned:
+        targets = [(m, False) for m in mentioned]
+    else:
+        targets = [(m, True) for m in members]
 
     replies: List[Dict[str, str]] = []
     for agent, optional in targets:
