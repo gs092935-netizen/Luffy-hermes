@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#121214">
+<title>Luffy Control · Approvals, Vault, API keys</title>
+<link rel="stylesheet" href="/control.css">
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <div class="brand-dot">L</div>
+      <div>
+        <h1>Luffy Control</h1>
+        <p>Approvals · Vault · API keys</p>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="refreshBtn" title="Refresh" aria-label="Refresh">⟳</button>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-view="approvals">Approvals</button>
+    <button role="tab" aria-selected="false" data-view="vault">Vault</button>
+    <button role="tab" aria-selected="false" data-view="keys">API keys</button>
+  </div>
+
+  <!-- ---------------------------------------------------------- approvals -->
+  <main class="view active" id="view-approvals">
+    <div class="section-title">When a bot wants to act</div>
+    <div class="card">
+      <div class="mode-grid" id="modeGrid">
+        <button class="mode" data-mode="ask" aria-pressed="true">
+          <b>Ask</b><span>Card in chat before anything risky</span>
+        </button>
+        <button class="mode" data-mode="auto" aria-pressed="false">
+          <b>Auto</b><span>Runs on its own, still within limits</span>
+        </button>
+        <button class="mode" data-mode="never" aria-pressed="false">
+          <b>Never</b><span>Risky actions are blocked</span>
+        </button>
+      </div>
+      <div class="note" id="modeNote">Ask mode: risky actions (sending, spending, deleting) wait for your tap.</div>
+    </div>
+
+    <div class="section-title">Spending limits</div>
+    <div class="card">
+      <div class="row">
+        <label class="field grow" style="margin:0">
+          <span>Per action</span>
+          <input type="number" id="spendLimit" min="0" step="1" placeholder="0 = no limit">
+        </label>
+        <label class="field grow" style="margin:0">
+          <span>Per day</span>
+          <input type="number" id="dailyLimit" min="0" step="1" placeholder="0 = no limit">
+        </label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <label class="field grow" style="margin:0">
+          <span>Currency</span>
+          <input type="text" id="currency" maxlength="6" placeholder="INR">
+        </label>
+        <div style="text-align:right">
+          <div class="item-sub">Spent today</div>
+          <div class="item-title" id="spentToday">0</div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="primary small" id="saveLimits">Save limits</button>
+      </div>
+      <div class="note">A bot that reports an amount above these numbers is stopped before it pays anything.</div>
+    </div>
+
+    <div class="section-title">Allow list</div>
+    <div class="card flat">
+      <div class="chips" id="allowChips"></div>
+      <div class="row" style="margin-top:12px">
+        <input type="text" class="grow" id="allowInput" placeholder="tool:web_search or domain:groq.com">
+        <button class="subtle small" id="addAllow">Add</button>
+      </div>
+      <div class="note">Allowed patterns skip the approval card. Forms: <strong>tool:name</strong>, <strong>action:text</strong>, <strong>domain:host</strong>.</div>
+    </div>
+
+    <div class="section-title">Block list</div>
+    <div class="card flat">
+      <div class="chips" id="blockChips"></div>
+      <div class="row" style="margin-top:12px">
+        <input type="text" class="grow" id="blockInput" placeholder="tool:composio_execute">
+        <button class="subtle small" id="addBlock">Add</button>
+      </div>
+      <div class="note">Blocked patterns never run, whatever the mode. Remove an entry to free it again.</div>
+    </div>
+
+    <div class="section-title">Waiting for you</div>
+    <div id="pendingList"><div class="empty">Nothing pending.</div></div>
+
+    <div class="section-title">Recent decisions</div>
+    <div id="historyList"><div class="empty">No decisions yet.</div></div>
+  </main>
+
+  <!-- --------------------------------------------------------------- vault -->
+  <main class="view" id="view-vault">
+    <div id="secretRequestsWrap" style="display:none">
+      <div class="section-title">A bot is asking for a secret</div>
+      <div id="secretRequests"></div>
+    </div>
+
+    <div class="section-title">Saved secrets</div>
+    <div class="card flat">
+      <div class="row">
+        <div class="grow">
+          <div class="item-title">Encrypted vault</div>
+          <div class="item-sub" id="vaultSummary">Loading…</div>
+        </div>
+        <button class="primary small" id="addSecret">+ Add</button>
+      </div>
+      <div class="note">Values are encrypted at rest and never shown to a bot's model. Only the masked preview leaves the server.</div>
+    </div>
+    <div id="vaultList"><div class="empty">Loading…</div></div>
+  </main>
+
+  <!-- ------------------------------------------------------------ api keys -->
+  <main class="view" id="view-keys">
+    <div class="section-title">Personal API keys</div>
+    <div class="card flat">
+      <div class="row">
+        <div class="grow">
+          <div class="item-title">OpenAI-compatible endpoint</div>
+          <div class="item-sub">Base URL: <span class="item-mono" id="baseUrl">/api/v1</span></div>
+        </div>
+        <button class="primary small" id="createKey">+ Create</button>
+      </div>
+      <div class="note">Point any OpenAI client at this base URL with a key below. Keys are stored hashed and shown once.</div>
+    </div>
+    <div id="keyList"><div class="empty">No keys yet.</div></div>
+  </main>
+
+  <div class="footer-note">Luffy · approvals and secrets stay on your server <span class="storage" id="storageNote"></span></div>
+</div>
+
+<!-- sheets -->
+<div class="sheet-backdrop" id="sheetBackdrop">
+  <div class="sheet" id="sheetBody"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/control.js"></script>
+</body>
+</html>

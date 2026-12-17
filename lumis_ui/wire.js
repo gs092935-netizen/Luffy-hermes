@@ -69,7 +69,19 @@
     '.lumis-key b{font-weight:500;font-size:14px;line-height:20px}',
     '.lumis-key .val{color:rgba(245,245,245,.66);font:400 13px/18px ui-monospace,SFMono-Regular,Menlo,monospace}',
     '.lumis-key .chev{color:rgba(245,245,245,.54);font-size:16px;line-height:1}',
-    '.lumis-key button{background:transparent;border:1px solid rgba(127,127,127,.35);color:inherit;border-radius:8px;padding:4px 10px;font:500 12px system-ui,sans-serif;cursor:pointer;flex:0 0 auto}'
+    '.lumis-key button{background:transparent;border:1px solid rgba(127,127,127,.35);color:inherit;border-radius:8px;padding:4px 10px;font:500 12px system-ui,sans-serif;cursor:pointer;flex:0 0 auto}',
+    '.lumis-approval{align-self:stretch;max-width:100%;border-radius:16px;background:#1E1A12;border:1px solid #5C4314;padding:12px 14px;font:400 14px/1.4 system-ui,sans-serif;color:#F5F5F5}',
+    '.lumis-approval .ap-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}',
+    '.lumis-approval .ap-title{font-weight:600;font-size:14px;line-height:20px;flex:1;min-width:0}',
+    '.lumis-approval .ap-tag{font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:#FCD34D;background:#3B2B10;border-radius:999px;padding:3px 8px;white-space:nowrap}',
+    '.lumis-approval .ap-sub{font-size:12px;color:rgba(245,245,245,.66);line-height:17px}',
+    '.lumis-approval .ap-args{margin:8px 0 0;padding:8px 10px;background:#0F0F11;border-radius:10px;font:400 11.5px/1.5 ui-monospace,Menlo,monospace;color:#C9C9D1;white-space:pre-wrap;word-break:break-word;max-height:110px;overflow:auto}',
+    '.lumis-approval .ap-actions{display:flex;gap:8px;margin-top:10px}',
+    '.lumis-approval .ap-actions button{flex:1;padding:9px 6px;border-radius:11px;font:600 12.5px system-ui,sans-serif;white-space:nowrap;cursor:pointer;border:1px solid rgba(245,245,245,.18);background:rgba(245,245,245,.06);color:#F5F5F5}',
+    '.lumis-approval .ap-actions button.ap-allow{background:#F59E0B;border-color:#F59E0B;color:#1A1205}',
+    '.lumis-approval .ap-actions button.ap-deny{background:transparent;border-color:#5B2326;color:#FCA5A5}',
+    '.lumis-approval .ap-actions button.ap-always{flex:1.4;background:rgba(245,158,11,.14);border-color:#5C4314;color:#FCD34D}',
+    '.lumis-approval .ap-link{display:inline-block;margin-top:8px;font-size:12px;color:#FCD34D;text-decoration:none}'
   ].join('\n');
   document.head.appendChild(style);
 
@@ -193,6 +205,68 @@
     feed.scrollTop = feed.scrollHeight;
   }
 
+  /* Inline approval cards: a risky tool call parks itself here until the user
+     taps Allow once / Always / Deny. They sit under the last message so the
+     decision happens where the conversation is. */
+  function approvalCards(feed) {
+    if (!feed) { return; }
+    var existing = feed.querySelectorAll('.lumis-approval');
+    for (var i = 0; i < existing.length; i++) { existing[i].parentNode.removeChild(existing[i]); }
+
+    var add = function (node) {
+      var placeholder = feed.querySelector('p');
+      if (placeholder && !feed.querySelector('.lumis-bubble')) { placeholder.remove(); }
+      feed.appendChild(node);
+      feed.scrollTop = feed.scrollHeight;
+    };
+
+    api('/api/p3/approvals?agent_id=' + encodeURIComponent(AGENT)).then(function (d) {
+      var pending = (d && d.pending) || [];
+      pending.forEach(function (item) {
+        var card = document.createElement('div');
+        card.className = 'lumis-approval';
+        card.innerHTML =
+          '<div class="ap-head"><div class="ap-title">' + esc(item.reason || item.tool) + '</div>' +
+          '<div class="ap-tag">' + (item.amount > 0 ? esc(item.amount + ' ' + (item.currency || 'INR')) : 'approval') + '</div></div>' +
+          '<div class="ap-sub">' + esc(item.agent_id) + ' wants to run <b>' + esc(item.tool) + '</b></div>' +
+          (item.args_preview ? '<pre class="ap-args">' + esc(item.args_preview) + '</pre>' : '') +
+          '<div class="ap-actions">' +
+            '<button type="button" class="ap-allow">Allow once</button>' +
+            '<button type="button" class="ap-always">Always</button>' +
+            '<button type="button" class="ap-deny">Deny</button>' +
+          '</div>' +
+          '<a class="ap-link" href="' + link('/control') + '">Open control center</a>';
+        var decide = function (decision) {
+          api('/api/p3/approvals/decide', { method: 'POST', body: { id: item.id, decision: decision } }).then(function (r) {
+            if (r && r.ok) {
+              toast(decision === 'deny' ? 'Denied' : 'Approved');
+            } else {
+              toast((r && r.error) || 'Could not decide');
+            }
+            approvalCards(feed);
+          });
+        };
+        card.querySelector('.ap-allow').addEventListener('click', function () { decide('allow_once'); });
+        card.querySelector('.ap-always').addEventListener('click', function () { decide('always'); });
+        card.querySelector('.ap-deny').addEventListener('click', function () { decide('deny'); });
+        add(card);
+      });
+    });
+
+    api('/api/p3/secret-requests?agent_id=' + encodeURIComponent(AGENT)).then(function (d) {
+      var requests = (d && d.requests) || [];
+      requests.forEach(function (req) {
+        var card = document.createElement('div');
+        card.className = 'lumis-approval';
+        card.innerHTML =
+          '<div class="ap-head"><div class="ap-title">' + esc(req.name) + '</div><div class="ap-tag">secret</div></div>' +
+          '<div class="ap-sub">' + esc(req.agent_id) + ' needs this credential' + (req.why ? ' · ' + esc(req.why) : '') + '</div>' +
+          '<a class="ap-link" href="' + link('/control') + '">Fill it in the vault</a>';
+        add(card);
+      });
+    });
+  }
+
   /* Header shows the agent this chat belongs to: its name and its mascot. */
   function setHeaderAgent(agent) {
     if (!agent) { return; }
@@ -227,6 +301,7 @@
       if (!feed.querySelector('.lumis-bubble')) {
         renderMessages(feed, (d && d.messages) || []);
       }
+      approvalCards(feed);
     });
 
     /* The design has no send button: the mic turns into a send arrow while
@@ -289,6 +364,9 @@
         if (!bot.textContent || bot.textContent === '…') { bot.textContent = 'Stopped.'; }
         feed.scrollTop = feed.scrollHeight;
       };
+
+      var finishInner = finish;
+      finish = function () { finishInner(); setTimeout(function () { approvalCards(feed); }, 600); };
 
       fetch('/api/chat/stream' + Q, {
         method: 'POST',
@@ -750,10 +828,12 @@
       '<label>Key name</label><input id="lumis-key-name" placeholder="GROQ_API_KEY">' +
       '<label>Value</label><input id="lumis-key-value" type="password">' +
       '<label>Category</label><select id="lumis-key-cat"><option>model</option><option>cloud</option><option>messaging</option><option>other</option></select>' +
-      '<div class="row"><button type="button" data-act="close">Close</button><button type="button" data-act="seed">Import from env</button><button type="button" class="primary" data-act="save">Save</button></div>';
+      '<div class="row"><button type="button" data-act="close">Close</button><button type="button" data-act="seed">Import from env</button><button type="button" class="primary" data-act="save">Save</button></div>' +
+      '<div class="row"><button type="button" class="primary" data-act="control">Approvals, vault and API keys</button></div>';
     wrap.appendChild(card);
     wrap.addEventListener('click', function (e) { if (e.target === wrap) { document.body.removeChild(wrap); } });
     card.querySelector('[data-act="close"]').onclick = function () { document.body.removeChild(wrap); };
+    card.querySelector('[data-act="control"]').onclick = function () { go('/control'); };
     card.querySelector('[data-act="seed"]').onclick = function () {
       api('/api/vault/seed', { method: 'POST', body: {} }).then(function (r) {
         var n = ((r && r.saved) || []).length;
