@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>Studio · Lumis</title>
+<meta name="theme-color" content="#121214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{
+  --bg:#121214; --card:#1d1d20; --card2:#242428; --chip:#28282d;
+  --line:#2c2c32; --line2:#3a3a42;
+  --text:#f4f4f6; --muted:#9e9ea8; --muted2:#71717a;
+  --accent:#f59e0b; --accent-ink:#121214; --accent-soft:#3b2b10; --accent-soft-ink:#fcd34d;
+  --ok:#22c55e; --warn:#f59e0b; --bad:#f87171;
+  --r:14px; --r-sm:10px; --r-lg:20px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
+button{font-family:inherit;font-size:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,textarea,select{font-family:inherit;font-size:15px;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:var(--r-sm);padding:11px 12px;width:100%;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+textarea{min-height:88px;resize:vertical;line-height:1.45}
+a{color:var(--accent);text-decoration:none}
+header{position:sticky;top:0;z-index:20;background:rgba(18,18,20,.92);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding:14px 16px 10px}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:18px;letter-spacing:-.01em}
+.brand .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.badge{font-size:11px;font-weight:600;color:var(--muted);background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:4px 9px}
+.tabs{display:flex;gap:7px;overflow-x:auto;margin-top:12px;padding-bottom:2px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:0 0 auto;padding:8px 13px;border-radius:999px;background:var(--chip);border:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:600;white-space:nowrap}
+.tabs button.active{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+main{padding:16px 16px 92px;max-width:760px;margin:0 auto}
+.view{display:none}
+.view.active{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:0 0 12px}
+.card h2{margin:0 0 4px;font-size:15px;font-weight:700}
+.card .sub{color:var(--muted);font-size:12.5px;margin:0 0 12px}
+.label{display:block;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted2);margin:12px 0 6px}
+.label:first-child{margin-top:0}
+.row{display:flex;gap:9px;align-items:center}
+.row.wrap{flex-wrap:wrap}
+.grow{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--card2);border:1px solid var(--line2);color:var(--text);border-radius:999px;padding:10px 15px;font-weight:600;font-size:13.5px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.ghost{background:transparent;border-color:var(--line)}
+.btn.small{padding:6px 11px;font-size:12.5px}
+.btn.danger{color:var(--bad);border-color:rgba(248,113,113,.35)}
+.btn:disabled{opacity:.5}
+.list{display:flex;flex-direction:column;gap:9px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:13px}
+.item .name{font-weight:650;font-size:14.5px;margin:0 0 3px;word-break:break-word}
+.item .meta{color:var(--muted);font-size:12px}
+.item .acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.empty{color:var(--muted);font-size:13.5px;text-align:center;padding:26px 10px;border:1px dashed var(--line2);border-radius:var(--r)}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:var(--card2);border:1px solid var(--line2);color:var(--text);padding:11px 16px;border-radius:999px;font-size:13px;opacity:0;transition:.22s;z-index:60;pointer-events:none;max-width:88vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.scroller{display:flex;gap:10px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.scroller::-webkit-scrollbar{display:none}
+.col{flex:0 0 78%;min-width:240px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:11px}
+.col h3{margin:0 0 9px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between}
+.ticket{background:var(--card2);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px;margin-bottom:8px}
+.ticket .t{font-weight:600;font-size:13.5px;margin:0 0 4px}
+.ticket .m{color:var(--muted);font-size:11.5px;display:flex;gap:8px;flex-wrap:wrap}
+.pill{font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 7px;background:var(--chip);color:var(--muted)}
+.pill.high{background:rgba(248,113,113,.16);color:#fca5a5}
+.pill.low{background:rgba(34,197,94,.14);color:#86efac}
+.pill.unread{background:var(--accent-soft);color:var(--accent-soft-ink)}
+.moves{display:flex;gap:6px;margin-top:8px}
+.moves button{background:var(--chip);border:1px solid var(--line2);border-radius:8px;padding:4px 9px;font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top;white-space:nowrap}
+th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
+.screen{position:relative;background:#0b0b0d;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;aspect-ratio:9/14;display:grid;place-items:center;margin:12px 0}
+.screen img{width:100%;height:100%;object-fit:contain;display:block}
+.screen iframe{width:100%;height:100%;border:0;background:#fff}
+.screen .hint{color:var(--muted);font-size:12.5px;padding:20px;text-align:center}
+.chipnote{font-size:12px;color:var(--muted);line-height:1.5;margin-top:8px}
+.switch{display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div class="topline">
+    <div class="brand"><span class="dot"></span>Studio</div>
+    <div class="badge" id="storeBadge">loading</div>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="pages" class="active">Pages</button>
+    <button data-tab="tables">Tables</button>
+    <button data-tab="artifacts">Artifacts</button>
+    <button data-tab="board">Board</button>
+    <button data-tab="alerts">Alerts<span id="alertDot"></span></button>
+    <button data-tab="more">More</button>
+  </nav>
+</header>
+
+<main>
+  <section class="view active" id="view-pages">
+    <div class="card">
+      <h2>New shareable page</h2>
+      <p class="sub">Luffy writes it, anyone with the link can open it.</p>
+      <label class="label" for="page-title">Title</label>
+      <input id="page-title" placeholder="Weekly leads report">
+      <label class="label" for="page-body">Content (HTML allowed)</label>
+      <textarea id="page-body" placeholder="&lt;h2&gt;This week&lt;/h2&gt;&lt;p&gt;42 new leads…&lt;/p&gt;"></textarea>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary grow" onclick="createPage()">Publish page</button>
+      </div>
+    </div>
+    <div class="list" id="pageList"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="view" id="view-tables">
+    <div class="card" id="tableCreate">
+      <h2>New table</h2>
+      <p class="sub">Structured rows Luffy can fill and you can edit.</p>
+      <label class="label" for="coll-name">Name</label>
+      <input id="coll-name" placeholder="Leads">
+      <label class="label" for="coll-fields">Columns</label>
+      <input id="coll-fields" placeholder="name, company, email, status">
+      <div class="row" style="margin-top:12px"><button class="btn primary grow" onclick="createCollection()">Create table</button></div>
+    </div>
+    <div class="list" id="collList"><div class="empty">Loading…</div></div>
+    <div id="collDetail"></div>
+  </section>
+
+  <section class="view" id="view-artifacts">
+    <div class="card">
+      <h2>New artifact</h2>
+      <p class="sub">Every save becomes a version you can restore.</p>
+      <label class="label" for="art-name">Name</label>
+      <input id="art-name" placeholder="Outreach playbook">
+      <label class="label" for="art-content">Content</label>
+      <textarea id="art-content" placeholder="Draft v1…"></textarea>
+      <div class="row" style="margin-top:12px"><button class="btn primary grow" onclick="saveArtifact()">Save version</button></div>
+    </div>
+    <div class="list" id="artList"><div class="empty">Loading…</div></div>
+    <div id="artDetail"></div>
+  </section>
+
+  <section class="view" id="view-board">
+    <div class="card">
+      <h2>New ticket</h2>
+      <label class="label" for="ticket-title">Title</label>
+      <input id="ticket-title" placeholder="Follow up with 12 warm leads">
+      <div class="row" style="margin-top:10px">
+        <select id="ticket-bot" aria-label="Bot"><option>Luffy</option></select>
+        <select id="ticket-priority" aria-label="Priority"><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></select>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn primary grow" onclick="createTicket()">Add ticket</button></div>
+    </div>
+    <div class="scroller" id="boardCols"></div>
+  </section>
+
+  <section class="view" id="view-alerts">
+    <div class="card">
+      <h2>Bot alerts</h2>
+      <p class="sub">Per-bot notifications, shown as phone alerts while Studio is open.</p>
+      <div class="row wrap">
+        <button class="btn primary" onclick="enableAlerts()">Enable notifications</button>
+        <button class="btn ghost" onclick="markAllRead()">Mark all read</button>
+      </div>
+      <div class="chipnote" id="alertState">Notifications are off.</div>
+    </div>
+    <div class="list" id="alertList"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section class="view" id="view-more">
+    <div class="card">
+      <h2>Cloud computer</h2>
+      <p class="sub">Live view of Luffy's Steel browser. Take over to click and type yourself.</p>
+      <label class="label" for="pc-url">Open URL</label>
+      <input id="pc-url" placeholder="https://example.com">
+      <div class="row wrap" style="margin-top:10px">
+        <button class="btn primary" onclick="pcStart()">Start computer</button>
+        <button class="btn ghost" onclick="pcShot()">Refresh view</button>
+        <button class="btn danger" onclick="pcStop()">Stop</button>
+      </div>
+      <div class="screen" id="pcScreen"><div class="hint">No live session yet.</div></div>
+      <div class="row wrap">
+        <button class="btn" id="pcTakeover" onclick="pcTakeover()" disabled>Take over</button>
+        <a class="btn ghost" id="pcOpen" target="_blank" rel="noopener" style="display:none">Open in new tab</a>
+      </div>
+      <div class="chipnote" id="pcState">Computer is off.</div>
+    </div>
+    <div class="card">
+      <h2>Export everything</h2>
+      <p class="sub">Pages, tables, artifact versions, board, alerts, agents and chat history in one zip.</p>
+      <button class="btn primary" onclick="downloadExport()">Download data zip</button>
+    </div>
+    <div class="card">
+      <h2>About</h2>
+      <p class="sub" id="aboutLine">Studio phase 5</p>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+const KEY = __LUFFY_KEY__ || new URLSearchParams(location.search).get('key') || localStorage.getItem('luffy-key') || '';
+if (KEY) localStorage.setItem('luffy-key', KEY);
+const q = p => p + (p.indexOf('?') === -1 ? '?' : '&') + 'key=' + encodeURIComponent(KEY);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastTimer = null;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+async function api(path, body) {
+  const opts = body === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)};
+  const res = await fetch(q(path), opts);
+  const data = await res.json().catch(() => ({ok: false, error: 'Bad response'}));
+  if (!res.ok && data.error) toast(data.error);
+  return data;
+}
+function tab(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  const view = document.getElementById('view-' + name);
+  if (view) view.classList.add('active');
+  if (name === 'pages') loadPages();
+  if (name === 'tables') loadCollections();
+  if (name === 'artifacts') loadArtifacts();
+  if (name === 'board') loadBoard();
+  if (name === 'alerts') loadAlerts();
+  if (name === 'more') loadMore();
+}
+document.querySelectorAll('.tabs button').forEach(b => { b.onclick = () => tab(b.dataset.tab); });
+</script>
+<script>
+/* ---------- pages ---------- */
+async function loadPages() {
+  const box = document.getElementById('pageList');
+  const d = await api('/api/p5/pages');
+  const pages = d.pages || [];
+  if (!pages.length) { box.innerHTML = '<div class="empty">No pages yet. Publish one above.</div>'; return; }
+  box.innerHTML = pages.map(p => `
+    <div class="item">
+      <p class="name">${esc(p.title)}</p>
+      <div class="meta">/p/${esc(p.slug)} · ${p.views} views · ${p.bytes} bytes · ${esc(p.updated_at)}</div>
+      <div class="acts">
+        <a class="btn small" href="${esc(q('/p/' + p.slug))}" target="_blank" rel="noopener">Open</a>
+        <button class="btn small ghost" onclick="copyLink('${esc(p.slug)}')">Copy link</button>
+        <button class="btn small danger" onclick="deletePage('${esc(p.slug)}')">Delete</button>
+      </div>
+    </div>`).join('');
+}
+async function createPage() {
+  const title = document.getElementById('page-title').value.trim();
+  const body = document.getElementById('page-body').value;
+  if (!title) { toast('Add a title first'); return; }
+  const d = await api('/api/p5/pages', {title, body});
+  if (d.ok) {
+    document.getElementById('page-title').value = '';
+    document.getElementById('page-body').value = '';
+    toast('Page live at /p/' + d.page.slug);
+    loadPages(); loadOverview();
+  }
+}
+function copyLink(slug) {
+  const url = location.origin + '/p/' + slug;
+  navigator.clipboard.writeText(url).then(() => toast('Link copied'), () => toast(url));
+}
+async function deletePage(slug) {
+  if (!confirm('Delete page /p/' + slug + '?')) return;
+  await api('/api/p5/pages/delete', {slug});
+  toast('Page deleted'); loadPages(); loadOverview();
+}
+
+/* ---------- tables ---------- */
+async function loadCollections() {
+  const box = document.getElementById('collList');
+  const d = await api('/api/p5/collections');
+  const items = d.collections || [];
+  if (!items.length) { box.innerHTML = '<div class="empty">No tables yet.</div>'; return; }
+  box.innerHTML = items.map(c => `
+    <div class="item">
+      <p class="name">${esc(c.name)}</p>
+      <div class="meta">${c.rows} rows · ${(c.fields || []).length} columns · ${esc(c.updated_at)}</div>
+      <div class="acts">
+        <button class="btn small" onclick="openCollection('${esc(c.id)}')">Open</button>
+        <button class="btn small danger" onclick="deleteCollection('${esc(c.id)}')">Delete</button>
+      </div>
+    </div>`).join('');
+}
+async function createCollection() {
+  const name = document.getElementById('coll-name').value.trim();
+  const fields = document.getElementById('coll-fields').value.trim();
+  if (!name) { toast('Add a table name'); return; }
+  const d = await api('/api/p5/collections', {name, fields});
+  if (d.ok) {
+    document.getElementById('coll-name').value = '';
+    document.getElementById('coll-fields').value = '';
+    toast('Table created'); loadCollections(); loadOverview();
+    openCollection(d.collection.id);
+  }
+}
+async function deleteCollection(id) {
+  if (!confirm('Delete this table and its rows?')) return;
+  await api('/api/p5/collections/delete', {id});
+  document.getElementById('collDetail').innerHTML = '';
+  toast('Table deleted'); loadCollections(); loadOverview();
+}
+async function openCollection(id) {
+  const d = await api('/api/p5/collections/' + encodeURIComponent(id));
+  const box = document.getElementById('collDetail');
+  if (!d.ok) { toast(d.error || 'Table not found'); return; }
+  const c = d.collection, rows = d.rows || [];
+  const head = c.fields.map(f => `<th>${esc(f.label)}</th>`).join('');
+  const body = rows.length ? rows.map(r => `<tr>${c.fields.map(f => `<td>${esc(r.values[f.key] || '')}</td>`).join('')}
+      <td><button class="btn small danger" onclick="deleteRow('${esc(c.id)}','${esc(r.id)}')">×</button></td></tr>`).join('')
+    : `<tr><td colspan="${c.fields.length + 1}" style="color:var(--muted)">No rows yet.</td></tr>`;
+  box.innerHTML = `
+    <div class="card" style="margin-top:14px">
+      <h2>${esc(c.name)}</h2>
+      <p class="sub">${rows.length} rows · add a row below</p>
+      <div class="tablewrap"><table><thead><tr>${head}<th></th></tr></thead><tbody>${body}</tbody></table></div>
+      <div class="row wrap" style="margin-top:12px">
+        ${c.fields.map(f => `<input id="row-${esc(f.key)}" placeholder="${esc(f.label)}" style="flex:1 1 140px">`).join('')}
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn primary grow" onclick="addRow('${esc(c.id)}')">Add row</button></div>
+    </div>`;
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+async function addRow(id) {
+  const d0 = await api('/api/p5/collections/' + encodeURIComponent(id));
+  if (!d0.ok) return;
+  const values = {};
+  d0.collection.fields.forEach(f => {
+    const el = document.getElementById('row-' + f.key);
+    if (el) values[f.key] = el.value.trim();
+  });
+  const d = await api('/api/p5/collections/row', {id, values});
+  if (d.ok) { toast('Row added'); openCollection(id); loadOverview(); }
+}
+async function deleteRow(id, rowId) {
+  await api('/api/p5/collections/row/delete', {id, row_id: rowId});
+  toast('Row deleted'); openCollection(id); loadOverview();
+}
+
+/* ---------- artifacts ---------- */
+async function loadArtifacts() {
+  const box = document.getElementById('artList');
+  const d = await api('/api/p5/artifacts');
+  const items = d.artifacts || [];
+  if (!items.length) { box.innerHTML = '<div class="empty">No artifacts yet.</div>'; return; }
+  box.innerHTML = items.map(a => `
+    <div class="item">
+      <p class="name">${esc(a.name)}</p>
+      <div class="meta">v${a.latest_version} · ${a.versions} versions · ${a.bytes} bytes · ${esc(a.latest_note || 'no note')}</div>
+      <div class="acts">
+        <button class="btn small" onclick="openArtifact('${esc(a.id)}')">Versions</button>
+        <button class="btn small danger" onclick="deleteArtifact('${esc(a.id)}')">Delete</button>
+      </div>
+    </div>`).join('');
+}
+async function saveArtifact() {
+  const name = document.getElementById('art-name').value.trim();
+  const content = document.getElementById('art-content').value;
+  if (!name) { toast('Add a name'); return; }
+  const d = await api('/api/p5/artifacts', {name, content, note: 'saved from studio'});
+  if (d.ok) {
+    document.getElementById('art-name').value = '';
+    document.getElementById('art-content').value = '';
+    toast('Saved as v' + d.artifact.latest_version); loadArtifacts(); loadOverview();
+  }
+}
+async function openArtifact(id) {
+  const d = await api('/api/p5/artifacts/' + encodeURIComponent(id));
+  const box = document.getElementById('artDetail');
+  if (!d.ok) { toast(d.error || 'Artifact not found'); return; }
+  const a = d.artifact;
+  box.innerHTML = `
+    <div class="card" style="margin-top:14px">
+      <h2>${esc(a.name)}</h2>
+      <p class="sub">${a.versions.length} versions · restore any one</p>
+      <div class="list">
+        ${a.versions.slice().reverse().map(v => `
+          <div class="item">
+            <p class="name">v${v.v} <span class="pill">${v.bytes} bytes</span></p>
+            <div class="meta">${esc(v.created_at)} · ${esc(v.note || 'no note')}</div>
+            <div class="acts">
+              <button class="btn small" onclick="viewVersion('${esc(a.id)}',${v.v})">View</button>
+              <button class="btn small ghost" onclick="restoreVersion('${esc(a.id)}',${v.v})">Restore</button>
+            </div>
+          </div>`).join('')}
+      </div>
+      <pre id="versionView" style="display:none"></pre>
+      <label class="label" for="art-new">New version content</label>
+      <textarea id="art-new" placeholder="Edit and save a new version…"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn primary grow" onclick="addVersion('${esc(a.id)}','${esc(a.name)}')">Save new version</button></div>
+    </div>`;
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+async function viewVersion(id, v) {
+  const d = await api('/api/p5/artifacts/' + encodeURIComponent(id) + '?version=' + v);
+  const pre = document.getElementById('versionView');
+  if (!d.ok || !d.version) { toast('Version not found'); return; }
+  pre.style.display = 'block';
+  pre.textContent = d.version.content || '(empty)';
+}
+async function addVersion(id, name) {
+  const content = document.getElementById('art-new').value;
+  const d = await api('/api/p5/artifacts', {id, name, content, note: 'edited in studio'});
+  if (d.ok) { toast('Saved v' + d.artifact.latest_version); openArtifact(id); loadArtifacts(); }
+}
+async function restoreVersion(id, v) {
+  const d = await api('/api/p5/artifacts/restore', {id, version: v});
+  if (d.ok) { toast('Restored v' + v); openArtifact(id); loadArtifacts(); }
+}
+async function deleteArtifact(id) {
+  if (!confirm('Delete this artifact and all versions?')) return;
+  await api('/api/p5/artifacts/delete', {id});
+  document.getElementById('artDetail').innerHTML = '';
+  toast('Artifact deleted'); loadArtifacts(); loadOverview();
+}
+
+/* ---------- board ---------- */
+async function loadBoard() {
+  const box = document.getElementById('boardCols');
+  const d = await api('/api/p5/board');
+  const board = d.board || {columns: []};
+  box.innerHTML = board.columns.map(col => `
+    <div class="col">
+      <h3><span>${esc(col.key)}</span><span>${col.count}</span></h3>
+      ${col.tickets.length ? col.tickets.map(t => `
+        <div class="ticket">
+          <p class="t">${esc(t.title)}</p>
+          <div class="m"><span>${esc(t.id)}</span><span>${esc(t.bot)}</span>
+            <span class="pill ${t.priority === 'high' ? 'high' : (t.priority === 'low' ? 'low' : '')}">${esc(t.priority)}</span></div>
+          <div class="moves">
+            ${['todo','doing','review','done'].filter(c => c !== t.column).map(c =>
+              `<button onclick="moveTicket('${esc(t.id)}','${c}')">${c}</button>`).join('')}
+            <button onclick="commentTicket('${esc(t.id)}')">note</button>
+          </div>
+        </div>`).join('') : '<div class="meta" style="color:var(--muted);font-size:12px">Empty</div>'}
+    </div>`).join('');
+}
+async function createTicket() {
+  const title = document.getElementById('ticket-title').value.trim();
+  if (!title) { toast('Add a ticket title'); return; }
+  const bot = document.getElementById('ticket-bot').value;
+  const priority = document.getElementById('ticket-priority').value;
+  const d = await api('/api/p5/board/ticket', {title, bot, priority});
+  if (d.ok) {
+    document.getElementById('ticket-title').value = '';
+    toast('Ticket ' + d.ticket.id + ' added'); loadBoard(); loadOverview();
+  }
+}
+async function moveTicket(id, column) {
+  await api('/api/p5/board/move', {id, column});
+  toast('Moved to ' + column); loadBoard();
+}
+async function commentTicket(id) {
+  const note = prompt('Note for ' + id + ':');
+  if (!note) return;
+  await api('/api/p5/board/comment', {id, comment: note});
+  toast('Note added'); loadBoard();
+}
+
+/* ---------- alerts ---------- */
+let alertsOn = false, seenNotifs = new Set(), pollTimer = null;
+async function loadAlerts() {
+  const box = document.getElementById('alertList');
+  const d = await api('/api/p5/notifications');
+  const bots = d.bots || [];
+  document.getElementById('alertDot').textContent = d.unread_total ? ' · ' + d.unread_total : '';
+  if (!bots.length) { box.innerHTML = '<div class="empty">No alerts yet. Luffy can push one from any chat.</div>'; return; }
+  box.innerHTML = bots.map(b => `
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2>${esc(b.bot)} ${b.unread ? `<span class="pill unread">${b.unread} new</span>` : ''}</h2>
+        <span class="meta" style="color:var(--muted);font-size:12px">${b.total} total</span>
+      </div>
+      <div class="list" style="margin-top:10px">
+        ${b.items.map(n => `
+          <div class="item" style="background:var(--card2)">
+            <p class="name">${n.read ? '' : '<span class="pill unread">new</span> '}${esc(n.title)}</p>
+            <div class="meta">${esc(n.ts)}${n.body ? ' · ' + esc(n.body) : ''}</div>
+          </div>`).join('')}
+      </div>
+    </div>`).join('');
+}
+async function enableAlerts() {
+  if (!('Notification' in window)) { toast('This browser has no notifications'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('Notifications blocked'); return; }
+  alertsOn = true;
+  try {
+    if ('serviceWorker' in navigator) await navigator.serviceWorker.register('/p5/sw.js');
+  } catch (e) {}
+  document.getElementById('alertState').textContent = 'Notifications on. Alerts arrive while Studio is open.';
+  toast('Notifications enabled');
+  pollAlerts();
+  clearInterval(pollTimer); pollTimer = setInterval(pollAlerts, 20000);
+}
+async function pollAlerts() {
+  const d = await api('/api/p5/notifications');
+  const fresh = [];
+  (d.bots || []).forEach(b => (b.items || []).forEach(n => {
+    if (!n.read && !seenNotifs.has(n.id)) { seenNotifs.add(n.id); fresh.push(n); }
+  }));
+  fresh.slice(0, 4).forEach(n => {
+    const body = n.body || 'New alert';
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(reg => reg.showNotification(n.bot + ': ' + n.title, {body, tag: n.id}));
+      } else if (alertsOn) {
+        new Notification(n.bot + ': ' + n.title, {body});
+      }
+    } catch (e) {}
+  });
+  if (fresh.length) loadAlerts();
+  document.getElementById('alertDot').textContent = d.unread_total ? ' · ' + d.unread_total : '';
+}
+async function markAllRead() {
+  await api('/api/p5/notifications/read', {});
+  toast('All alerts read'); loadAlerts(); loadOverview();
+}
+
+/* ---------- more: export + computer ---------- */
+async function loadOverview() {
+  const d = await api('/api/p5/overview');
+  if (d && d.ok) {
+    document.getElementById('storeBadge').textContent = d.store;
+    document.getElementById('aboutLine').textContent =
+      'Studio ' + d.version + ' · ' + d.pages.count + ' pages · ' + d.collections.count + ' tables · ' +
+      d.artifacts.count + ' artifacts · ' + d.board.count + ' tickets · store: ' + d.store;
+  }
+}
+async function loadMore() {
+  loadOverview();
+  const d = await api('/api/p5/computer');
+  renderComputer(d);
+  try {
+    const agents = await api('/api/agents');
+    const list = agents.agents || [];
+    const sel = document.getElementById('ticket-bot');
+    sel.innerHTML = (list.length ? list : [{name: 'Luffy'}]).map(a => `<option>${esc(a.name)}</option>`).join('');
+  } catch (e) {}
+}
+function renderComputer(d) {
+  const screen = document.getElementById('pcScreen');
+  const state = document.getElementById('pcState');
+  const takeover = document.getElementById('pcTakeover');
+  const openLink = document.getElementById('pcOpen');
+  const s = d.session;
+  if (d.live && s) {
+    state.textContent = 'Live: ' + (s.url || '') + ' · started ' + (s.started_at || '');
+    takeover.disabled = !s.viewer_url;
+    if (s.viewer_url) { openLink.style.display = 'inline-flex'; openLink.href = s.viewer_url; }
+    if (!screen.querySelector('img') && !screen.querySelector('iframe')) screen.innerHTML = '<div class="hint">Tap Refresh view to see the screen.</div>';
+  } else {
+    state.textContent = 'Computer is off.';
+    takeover.disabled = true; openLink.style.display = 'none';
+    screen.innerHTML = '<div class="hint">No live session yet.</div>';
+  }
+}
+async function pcStart() {
+  const url = document.getElementById('pc-url').value.trim() || 'https://example.com';
+  toast('Starting cloud computer…');
+  const d = await api('/api/p5/computer/start', {url});
+  if (d.ok) { toast('Computer live'); renderComputer({live: true, session: d.session}); pcShot(); }
+  else toast(d.error || 'Could not start');
+}
+async function pcShot() {
+  const screen = document.getElementById('pcScreen');
+  if (!screen.querySelector('img')) screen.innerHTML = '<div class="hint">Grabbing frame…</div>';
+  const d = await api('/api/p5/computer/shot');
+  if (d.ok && d.image) {
+    screen.innerHTML = '<img alt="Cloud computer screen" src="' + d.image + '">';
+  } else if (!d.ok) {
+    screen.innerHTML = '<div class="hint">' + esc(d.error || 'No frame') + '</div>';
+  }
+}
+function pcTakeover() {
+  const screen = document.getElementById('pcScreen');
+  const link = document.getElementById('pcOpen');
+  if (!link.href) { toast('Start the computer first'); return; }
+  screen.innerHTML = '<iframe src="' + link.href + '" title="Cloud computer takeover" allow="clipboard-read; clipboard-write"></iframe>';
+  toast('You have control. Tap Refresh view to go back.');
+}
+async function pcStop() {
+  await api('/api/p5/computer/stop', {});
+  toast('Computer stopped');
+  document.getElementById('pcScreen').innerHTML = '<div class="hint">No live session yet.</div>';
+  renderComputer({live: false});
+}
+function downloadExport() {
+  if (!KEY) { toast('Missing dashboard key'); return; }
+  window.location = q('/api/p5/export.zip');
+  toast('Preparing zip…');
+}
+loadOverview(); loadPages(); pollAlerts();
+</script>
+</body>
+</html>
