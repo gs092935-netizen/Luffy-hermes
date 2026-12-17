@@ -806,7 +806,9 @@ def computer_start(url: str = "https://example.com", timeout_s: int = 900) -> Di
     timeout_s = max(120, min(900, int(timeout_s or 900)))
     payload = {
         "timeout": timeout_s * 1000,
-        "headless": True,
+        # Headful: Steel only serves the embedded live view (debugUrl) for a
+        # headful session, and the live view is what "take over" drives.
+        "headless": False,
         "blockAds": True,
         "inactivityTimeout": timeout_s * 1000,
         "url": url,
