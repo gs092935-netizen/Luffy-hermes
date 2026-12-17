@@ -3222,8 +3222,27 @@ def _execute_automation_script(slug: str, entry: Dict[str, Any], code: str, dry_
         return out
 
 
+RUNNING_AUTOMATIONS: set = set()
+RUNNING_LOCK = threading.Lock()
+
+
 def run_automation(name: str, dry_run: bool = False, auto_heal: bool = True) -> str:
     slug = _auto_slug(name)
+    # Two overlapping runs read the tracker before either writes, so both append
+    # the same leads. One run per slug at a time.
+    with RUNNING_LOCK:
+        if slug in RUNNING_AUTOMATIONS:
+            log.warning("automation %s already running, refusing a second start", slug)
+            return f"Automation `{slug}` pehle se chal rahi hai — is run ko chhod diya (duplicate rows se bachne ke liye)."
+        RUNNING_AUTOMATIONS.add(slug)
+    try:
+        return _run_automation_locked(slug, dry_run=dry_run, auto_heal=auto_heal)
+    finally:
+        with RUNNING_LOCK:
+            RUNNING_AUTOMATIONS.discard(slug)
+
+
+def _run_automation_locked(slug: str, dry_run: bool = False, auto_heal: bool = True) -> str:
     reg = load_automations()
     entry = reg.get(slug)
     if not entry:
