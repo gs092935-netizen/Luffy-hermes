@@ -3062,8 +3062,9 @@ def _execute_automation_script(slug: str, entry: Dict[str, Any], code: str, dry_
     # local subprocess of this container before reporting a failed automation.
     try:
         import subprocess as _sp
+        import sys as _sys
         proc = _sp.run(
-            [sys.executable, "-c", wrapper],
+            [_sys.executable, "-c", wrapper],
             capture_output=True,
             text=True,
             timeout=420,
