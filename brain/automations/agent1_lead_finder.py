@@ -475,7 +475,28 @@ def find_leads():
 # --------------------------------------------------------------------------
 # Tracker (dedupe + append)
 # --------------------------------------------------------------------------
+COMPOSIO_GOOGLESHEETS_ACCOUNT = os.getenv("COMPOSIO_GOOGLESHEETS_ACCOUNT", "ca_iTBo06gx2q1m").strip()
+
+
+def _pin_sheets_payload(path, payload):
+    """Pin the connected account that owns the sheet and supply the arg Google requires.
+
+    Composio answers the append without it, but the write never lands: the action
+    needs valueInputOption, so the envelope says success and the sheet stays empty.
+    """
+    if not isinstance(payload, dict) or "/tools/execute/GOOGLESHEETS" not in path:
+        return payload
+    if COMPOSIO_GOOGLESHEETS_ACCOUNT:
+        payload.setdefault("connected_account_id", COMPOSIO_GOOGLESHEETS_ACCOUNT)
+    if path.rstrip("/").endswith("VALUES_APPEND"):
+        args = payload.setdefault("arguments", {})
+        args.setdefault("valueInputOption", "USER_ENTERED")
+        args.setdefault("insertDataOption", "INSERT_ROWS")
+    return payload
+
+
 def composio_post(path, payload):
+    payload = _pin_sheets_payload(path, payload)
     key = (os.getenv("COMPOSIO_API_KEY", "") or "").strip()
     if not key:
         return None, "COMPOSIO_API_KEY missing"
