@@ -197,6 +197,11 @@
       return;
     }
     messages.forEach(function (m) {
+      // Phase 2: a bot-to-bot message or handoff is a card, not a plain bubble.
+      if (String(m.role || '').indexOf('handoff:') === 0) {
+        feed.appendChild(handoffCard(m));
+        return;
+      }
       var bubble = document.createElement('div');
       bubble.className = 'lumis-bubble ' + (m.role === 'user' ? 'me' : 'bot');
       bubble.textContent = m.text;
