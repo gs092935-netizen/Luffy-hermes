@@ -13,11 +13,14 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
 <style>
 :root{
-  --canvas:#0A0A0B; --card:#131315; --card2:#1A1A1D; --chip:#17171A;
-  --line:rgba(255,255,255,.07); --line2:rgba(255,255,255,.12);
-  --text:#F2F2F3; --muted:#8A8A90; --muted2:#6A6A70;
+  --canvas:#0A0A0A; --card:#232323; --card2:#1C1C1C; --chip:#1C1C1C; --dialog:#161616;
+  --line:rgba(245,245,245,.10); --line2:rgba(245,245,245,.14);
+  --text:#F5F5F5; --muted:rgba(245,245,245,.66); --muted2:rgba(245,245,245,.54);
   --accent:#4C7DFF; --green:#4ADE80; --green-bg:rgba(34,197,94,.13);
-  --radius:16px;
+  --radius:12px;
+  --radius-sm:8px; --radius-md:10px; --radius-lg:12px; --radius-xl:16px; --radius-2xl:20px;
+  --radius-bubble:18px; --radius-composer:22px; --radius-sheet:28px;
+  --fs-11:11px; --fs-12:12px; --fs-13:13px; --fs-14:14px; --fs-15:15px; --fs-17:17px; --fs-22:22px;
 }
 html[data-theme="light"]{
   --canvas:#F6F6F7; --card:#FFFFFF; --card2:#F1F1F3; --chip:#EFEFF1;
@@ -61,17 +64,18 @@ main{flex:1;padding:4px 16px calc(84px + env(safe-area-inset-bottom));width:100%
 /* rows */
 .list{margin:2px 0 8px}
 .row{display:flex;align-items:center;gap:12px;padding:10px 0;text-align:left;width:100%}
+.row .avatar-img,.row .avatar{width:36px;height:36px;border-radius:var(--radius-lg);object-fit:cover;flex:0 0 auto}
 .list .row+.row{margin-top:2px}
 .row-main{flex:1;min-width:0}
-.row-title{font-size:15px;font-weight:500;letter-spacing:-.01em;white-space:nowrap;
+.row-title{font-size:var(--fs-13);line-height:18px;font-weight:500;letter-spacing:-.01em;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
-.row-sub{font-size:12.5px;color:var(--muted);margin-top:2px;white-space:nowrap;
+.row-sub{font-size:var(--fs-13);line-height:18px;color:var(--muted);margin-top:2px;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 .row-sub.two{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
   line-height:1.35;max-height:2.7em}
 .row-side{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:0 0 auto}
-.row-time{font-size:11px;color:var(--muted2)}
-.dot-unread{width:7px;height:7px;border-radius:50%;background:var(--accent);
+.row-time{font-size:var(--fs-11);line-height:16px;color:var(--muted2)}
+.dot-unread{width:8px;height:8px;border-radius:50%;background:var(--accent);
   box-shadow:0 0 8px rgba(76,125,255,.55)}
 
 /* mascot avatar */
