@@ -2286,7 +2286,7 @@ def _save_custom_endpoints(chat_id: str, st: Dict[str, Any]) -> None:
         "updated_ist": now_ist_str(),
     }
     data[str(chat_id)] = entry
-    data["default"] = entry
+    # No "default" mirror: one chat's mode/endpoint must not become everyone's default.
     BRAIN.write(CUSTOM_ENDPOINTS_PATH, json.dumps(data, indent=2), "endpoints: persist custom URLs")
 
 
@@ -4639,6 +4639,9 @@ def run_agent_turn(
             hist.append({"role": "assistant", "content": final_reply})
             live_st["shared_history"] = hist[-MAX_HISTORY_MSGS:]
             live_st["history_by_mode"][job_mode] = list(live_st["shared_history"])
+            for _other in ("censored", "uncensored1", "uncensored2"):
+                if _other != job_mode and not live_st["history_by_mode"].get(_other):
+                    live_st["history_by_mode"][_other] = list(live_st["shared_history"])
             switched_away = live_st["mode"] != job_mode
             ACTIVE_JOBS[job_id]["status"] = "DONE"
             ACTIVE_JOBS[job_id]["activity"] = " -> ".join(activity_steps[-4:]) or "Completed"
@@ -4898,7 +4901,10 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
         toks = arg.split(maxsplit=1)
         if not toks:
             return f"Uncensored 1: {st['custom_url'] or '(unset)'} | {st['custom_model']}"
-        st["custom_url"] = _normalize_openai_base(toks[0])
+        candidate = _normalize_openai_base(toks[0])
+        if not str(candidate).startswith(("http://", "https://")):
+            return "URL http(s) se shuru hona chahiye, kuch save nahi kiya."
+        st["custom_url"] = candidate
         if len(toks) > 1:
             st["custom_model"] = toks[1].strip()
         _save_custom_endpoints(chat_id, st)
@@ -4908,7 +4914,10 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
         toks = arg.split(maxsplit=1)
         if not toks:
             return f"Uncensored 2: {st['custom2_url'] or '(unset)'} | {st['custom2_model']}"
-        st["custom2_url"] = _normalize_openai_base(toks[0])
+        candidate2 = _normalize_openai_base(toks[0])
+        if not str(candidate2).startswith(("http://", "https://")):
+            return "URL http(s) se shuru hona chahiye, kuch save nahi kiya."
+        st["custom2_url"] = candidate2
         if len(toks) > 1:
             st["custom2_model"] = toks[1].strip()
         _save_custom_endpoints(chat_id, st)
@@ -7645,6 +7654,17 @@ def process_update(update: Dict[str, Any]) -> None:
             if len(TELEGRAM_SEEN_MSG_IDS) > 800:
                 TELEGRAM_SEEN_MSG_IDS.clear()
                 TELEGRAM_SEEN_MSG_IDS.add(seen_key)
+        # Survive a restart: the same update must not be answered twice.
+        try:
+            if LUMIS_DB is not None and LUMIS_DB.enabled():
+                recent = LUMIS_DB.kv_get("tg_seen_ids", []) or []
+                if isinstance(recent, list) and seen_key in recent:
+                    log.info("telegram message %s already answered (db), skipping", seen_key)
+                    return
+                recent = (list(recent) + [seen_key])[-400:]
+                LUMIS_DB.kv_set("tg_seen_ids", recent)
+        except Exception as exc:
+            log.warning("tg dedupe db failed: %s", redact_secrets(str(exc))[:120])
     user_id = str(msg.get("from", {}).get("id", ""))
     if ALLOWED_USERS and user_id not in ALLOWED_USERS and chat_id not in ALLOWED_USERS:
         return
@@ -7779,9 +7799,16 @@ def poll_telegram() -> None:
             if res.get("ok"):
                 for upd in res.get("result", []):
                     offset = upd["update_id"] + 1
-                    threading.Thread(target=process_update, args=(upd,), daemon=True).start()
-                if res.get("result"):
-                    BRAIN.write("brain/tg_offset.json", json.dumps({"offset": offset}), "telegram: offset")
+                    next_offset = offset
+
+                    def _handle(u=upd, nxt=next_offset):
+                        try:
+                            process_update(u)
+                        finally:
+                            # Only after the turn is handled, so a restart replays instead of losing it.
+                            BRAIN.write("brain/tg_offset.json", json.dumps({"offset": nxt}), "telegram: offset")
+
+                    threading.Thread(target=_handle, daemon=True).start()
             else:
                 time.sleep(5)
         except Exception as e:
