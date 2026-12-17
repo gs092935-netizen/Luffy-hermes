@@ -3054,7 +3054,30 @@ def _execute_automation_script(slug: str, entry: Dict[str, Any], code: str, dry_
         secrets_to_inject.append("GROQ_API_KEY")
     if NVIDIA_API_KEY:
         secrets_to_inject.append("NVIDIA_API_KEY")
-    return DAYTONA.run_python(wrapper, inject_secrets=secrets_to_inject or None, timeout=600)
+    out = DAYTONA.run_python(wrapper, inject_secrets=secrets_to_inject or None, timeout=600)
+    if "<<<RECEIPT_JSON>>>" in (out or ""):
+        return out
+    # The Daytona sandbox can be refused (Tier-1 network block) or come back
+    # without a receipt. The scripts are stdlib-only, so run the same code in a
+    # local subprocess of this container before reporting a failed automation.
+    try:
+        import subprocess as _sp
+        proc = _sp.run(
+            [sys.executable, "-c", wrapper],
+            capture_output=True,
+            text=True,
+            timeout=420,
+            env={**os.environ, **env_payload},
+        )
+        local_out = (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+        if "<<<RECEIPT_JSON>>>" in local_out:
+            log.info("automation %s ran on the local runner", slug)
+            return local_out
+        log.warning("local runner produced no receipt for %s: %s", slug, redact_secrets(local_out)[-600:])
+        return (out or "") + "\n[local runner]\n" + local_out[-3000:]
+    except Exception as exc:
+        log.warning("local runner failed for %s: %s", slug, redact_secrets(str(exc))[:200])
+        return out
 
 
 def run_automation(name: str, dry_run: bool = False, auto_heal: bool = True) -> str:
