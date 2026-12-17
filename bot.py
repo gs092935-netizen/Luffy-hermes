@@ -3548,16 +3548,23 @@ def org_run_multiple_teams(chat_id: str, assignments: List[Dict[str, str]]) -> s
 
 
 
+_P4_CHAT_MAP: Dict[str, Any] = {"map": {}, "ts": 0.0}
+
+
 def _p4_agent_for_chat(chat_id: str) -> str:
-    """Reverse of agent_chat_key: which bot owns this chat."""
+    """Reverse of agent_chat_key: which bot owns this chat (cached for 30s)."""
     target = str(chat_id or "")
+    now = time.time()
+    cached = _P4_CHAT_MAP.get("map") or {}
+    if cached and (now - float(_P4_CHAT_MAP.get("ts") or 0)) < 30:
+        return cached.get(target) or DEFAULT_AGENT_ID
     try:
-        for agent in load_agents():
-            if agent_chat_key(agent["id"]) == target:
-                return str(agent["id"])
+        mapping = {agent_chat_key(agent["id"]): str(agent["id"]) for agent in load_agents()}
+        _P4_CHAT_MAP["map"] = mapping
+        _P4_CHAT_MAP["ts"] = now
+        return mapping.get(target) or DEFAULT_AGENT_ID
     except Exception:
-        pass
-    return DEFAULT_AGENT_ID
+        return DEFAULT_AGENT_ID
 
 
 def _p4_boot() -> None:

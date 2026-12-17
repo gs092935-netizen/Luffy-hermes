@@ -14,6 +14,31 @@ Lumis AI is a mobile-first autonomous agent workspace built on top of the Luffy 
 - SQLite-backed Lumis foundation in `lumis_core/` for settings, workspaces, agents and provider profiles
 - Deterministic provider registry with capability-aware fallback selection
 
+## Phase 4: memory, routines, permissions, MCP and skills
+
+`lumis_core/phase4/` adds the agent's standing machinery. The dashboard screen
+lives at `/app/routines` and every action is also a tool the agent can call.
+
+- **Memory** (`memory.py`): one `MEMORY.md` per bot plus a shared pool. Save,
+  recall and forget by id or query; a repeated fact refreshes its timestamp
+  instead of duplicating. The bot's memory block is added to the system prompt
+  on every turn.
+- **Routines** (`routines.py`): triggers `cron`, `interval`, `webhook`, `event`
+  and `watch` (URL hash change); actions `prompt`, `automation`, `skill` and
+  `mcp`. Every run is recorded with status, duration, output and any
+  `RECEIPT_JSON` receipt. Pause, resume, test and run-now are available from the
+  screen, `/routines`, and the `p4_routine` tool.
+- **Connector permissions** (`permissions.py`): per-bot allow/deny for 16
+  connectors, checked on every tool call. A bot with no rule keeps its access.
+- **MCP** (`mcp.py`): stdio and http (JSON or SSE) transports, tool discovery
+  cached per server, `tools/call` flattened to text.
+- **Skills** (`skills.py`): save / show / run / delete; saved skills are mirrored
+  into `brain/skills/<slug>.md` so the prompt builder sees them.
+
+HTTP surface: `/api/p4/overview`, `/api/p4/memory`, `/api/p4/routines`,
+`/api/p4/permissions`, `/api/p4/mcp`, `/api/p4/skills` and
+`/api/p4/hooks/<slug>` for inbound webhooks (slug token or dashboard key).
+
 ## Local run
 
 ```bash
