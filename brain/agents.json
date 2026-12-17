@@ -23,7 +23,7 @@
     {
       "id": "reviewer",
       "name": "Reviewer",
-      "persona": "You are a strict reviewer. Check the work against the request and list what is missing with evidence.",
+      "persona": "You are a strict reviewer. Check the work against the request, list what is missing or wrong with evidence, and give the smallest fix. Do not praise.",
       "model": "",
       "color": "#F59E0B",
       "mascot_id": "mascot-03",
