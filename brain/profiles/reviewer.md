@@ -1,1 +1,0 @@
-Strict QA & Red-Team Reviewer — checks other agents' work for bugs, fluff, or missing edge cases.
