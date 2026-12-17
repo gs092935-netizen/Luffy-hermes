@@ -562,7 +562,8 @@ function renderComputer(d) {
   if (d.live && s) {
     state.textContent = 'Live: ' + (s.url || '') + ' · started ' + (s.started_at || '');
     takeover.disabled = !s.viewer_url;
-    if (!screen.querySelector('img')) {
+    if (s.frame_url && !screen.querySelector('img') && !screen.querySelector('iframe')) showFrame(s.frame_url);
+    if (!screen.querySelector('img') && !screen.querySelector('iframe')) {
       screen.innerHTML = '<div class="hint">Tap Refresh view to see the screen.</div>';
     }
   } else {
@@ -576,12 +577,17 @@ async function pcStart() {
   toast('Starting cloud computer…');
   const d = await api('/api/p5/computer/start', {url});
   if (d.ok) { toast('Computer live'); renderComputer({live: true, session: d.session}); pcShot(); }
+  else if (d.session && d.session.frame_url) { renderComputer({live: true, session: d.session}); }
   else toast(d.error || 'Could not start');
+}
+function showFrame(url, live) {
+  const screen = document.getElementById('pcScreen');
+  screen.innerHTML = '<span class="livebadge">' + (live ? 'You have control' : 'Live view · read only') + '</span>' +
+    '<iframe class="' + (live ? '' : 'viewonly') + '" src="' + esc(url) + '" title="Cloud computer"></iframe>';
 }
 function showOffline(reason) {
   const screen = document.getElementById('pcScreen');
-  screen.innerHTML = '<div class="hint">' + esc(reason) +
-    '<br><br>Steel does not allow its viewer to be embedded here, so frames are pulled by the server instead.</div>';
+  screen.innerHTML = '<div class="hint">' + esc(reason) + '</div>';
 }
 async function pcShot() {
   const screen = document.getElementById('pcScreen');
@@ -589,13 +595,20 @@ async function pcShot() {
   const d = await api('/api/p5/computer/shot');
   if (d.ok && d.image) {
     screen.innerHTML = '<img alt="Cloud computer screen" src="' + d.image + '">';
+  } else if (d.frame_url || d.viewer_url) {
+    showFrame(d.frame_url || d.viewer_url);
   } else if (!d.ok) {
     showOffline(d.error || 'No frame yet');
     screen.innerHTML = '<div class="hint">' + esc(d.error || 'No frame') + '</div>';
   }
 }
 function pcTakeover() {
-  toast('Take over needs the frame stream; start the computer and tap Refresh view');
+  const frame = document.querySelector('#pcScreen iframe');
+  if (!frame) { toast('Start the computer first'); return; }
+  frame.classList.remove('viewonly');
+  const badge = document.querySelector('#pcScreen .livebadge');
+  if (badge) badge.textContent = 'You have control';
+  toast('You have control. Tap Refresh view to go back to view-only.');
 }
 async function pcStop() {
   await api('/api/p5/computer/stop', {});
