@@ -55,6 +55,21 @@
     '.lumis-handoff{align-self:flex-start;max-width:88%;border-radius:var(--radius-lg,12px);background:#1C1C1C;border:1px solid rgba(245,245,245,.10);padding:8px 12px}',
     '.lumis-handoff-head{font-size:11px;line-height:16px;font-weight:600;color:rgba(245,245,245,.66);margin-bottom:2px}',
     '.lumis-handoff-body{font-size:13px;line-height:18px;color:#F5F5F5}',
+    '.lumis-quote{font-size:12px;line-height:16px;border-left:2px solid rgba(245,245,245,.35);padding-left:8px;margin-bottom:6px;color:rgba(245,245,245,.66);white-space:normal}',
+    '.lumis-quote b{display:block;font-weight:600;font-size:11px;line-height:15px;color:rgba(245,245,245,.85);margin-bottom:1px}',
+    '.lumis-pin{font-size:10px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:#FFB27A;margin-bottom:2px}',
+    '.lumis-react{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}',
+    '.lumis-react span{background:rgba(245,245,245,.12);border-radius:10px;padding:1px 7px;font-size:12px;line-height:18px}',
+    '.lumis-replybar{display:flex;align-items:center;gap:8px;margin:0 12px 6px;padding:7px 10px;border-radius:10px;background:#1C1C1C;border:1px solid rgba(245,245,245,.10);font:400 12px/16px system-ui,sans-serif;color:rgba(245,245,245,.75)}',
+    '.lumis-replybar .rb-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.lumis-replybar .rb-x{flex:0 0 auto;opacity:.7;font-size:15px;line-height:1;cursor:pointer}',
+    '.lumis-sheet{position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}',
+    '.lumis-sheet .sheet-card{width:100%;max-width:440px;margin:0 10px 16px;background:#1C1C1C;border:1px solid rgba(245,245,245,.12);border-radius:16px;padding:6px;font:400 15px/20px system-ui,sans-serif;color:#F5F5F5;box-shadow:0 18px 50px rgba(0,0,0,.5)}',
+    '.lumis-sheet .sheet-row{display:flex;align-items:center;gap:10px;padding:12px;border-radius:11px;cursor:pointer}',
+    '.lumis-sheet .sheet-row:active{background:rgba(245,245,245,.08)}',
+    '.lumis-sheet .sheet-row .em{font-size:16px;line-height:1}',
+    '.lumis-flash{animation:lumis-flash .9s ease-out}',
+    '@keyframes lumis-flash{0%{box-shadow:0 0 0 2px rgba(255,122,26,.9)}100%{box-shadow:0 0 0 2px rgba(255,122,26,0)}}',
     '.lumis-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9999;background:rgba(20,22,28,.95);color:#fff;padding:10px 16px;border-radius:999px;font:500 13px/1.3 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:88vw;text-align:center}',
     '.lumis-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px}',
     '.lumis-modal .card{width:100%;max-width:440px;background:#14161c;color:#fff;border-radius:18px;padding:16px;font:400 14px/1.4 system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5);max-height:88vh;overflow:auto}',
@@ -185,6 +200,138 @@
     }
   }
 
+  /* ------------------------------------------------- message actions (shared)
+     Rakazo's long-press sheet: reply, pin and react live behind the same
+     gesture, so the chat design keeps every pixel it had. */
+  var replyState = null;
+  var activeReplyBar = null;
+
+  function setReply(quote) {
+    if (activeReplyBar) { activeReplyBar.set(quote); } else { replyState = quote; }
+  }
+
+  function clearReply() {
+    if (activeReplyBar) { activeReplyBar.clear(); } else { replyState = null; }
+  }
+
+  function quoteNode(quote) {
+    if (!quote || !String(quote.text || '').trim()) { return null; }
+    var box = document.createElement('div');
+    box.className = 'lumis-quote';
+    var who = document.createElement('b');
+    who.textContent = String(quote.name || 'Message');
+    var body = document.createElement('span');
+    body.textContent = String(quote.text).slice(0, 140);
+    box.appendChild(who);
+    box.appendChild(body);
+    box.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var id = String(quote.id || '');
+      if (!id) { return; }
+      var target = document.querySelector('[data-mid="' + id.replace(/"/g, '') + '"]');
+      if (target) {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        target.classList.remove('lumis-flash');
+        void target.offsetWidth;
+        target.classList.add('lumis-flash');
+      }
+    });
+    return box;
+  }
+
+  function reactionRow(reactions) {
+    var keys = Object.keys(reactions || {});
+    if (!keys.length) { return null; }
+    var row = document.createElement('div');
+    row.className = 'lumis-react';
+    keys.forEach(function (emoji) {
+      var chip = document.createElement('span');
+      chip.textContent = emoji + ' ' + reactions[emoji];
+      row.appendChild(chip);
+    });
+    return row;
+  }
+
+  function closeSheet() {
+    var open = document.querySelector('.lumis-sheet');
+    if (open && open.parentNode) { open.parentNode.removeChild(open); }
+  }
+
+  function actionSheet(rows) {
+    closeSheet();
+    var wrap = document.createElement('div');
+    wrap.className = 'lumis-sheet';
+    var card = document.createElement('div');
+    card.className = 'sheet-card';
+    rows.forEach(function (row) {
+      var el = document.createElement('div');
+      el.className = 'sheet-row';
+      if (row.emoji) {
+        var em = document.createElement('span');
+        em.className = 'em';
+        em.textContent = row.emoji;
+        el.appendChild(em);
+      }
+      var label = document.createElement('span');
+      label.textContent = row.label;
+      el.appendChild(label);
+      el.addEventListener('click', function (e) {
+        e.stopPropagation();
+        closeSheet();
+        row.onPick();
+      });
+      card.appendChild(el);
+    });
+    wrap.appendChild(card);
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) { closeSheet(); } });
+    document.body.appendChild(wrap);
+  }
+
+  function longPress(node, handler) {
+    var timer = null;
+    var start = function (e) {
+      if (e && e.button && e.button !== 0) { return; }
+      timer = setTimeout(function () { timer = null; handler(); }, 450);
+    };
+    var cancel = function () {
+      if (timer) { clearTimeout(timer); timer = null; }
+    };
+    node.addEventListener('pointerdown', start);
+    node.addEventListener('pointerup', cancel);
+    node.addEventListener('pointercancel', cancel);
+    node.addEventListener('pointermove', cancel);
+    node.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+      handler();
+    });
+  }
+
+  function replyBarFor(form) {
+    var bar = document.createElement('div');
+    bar.className = 'lumis-replybar';
+    bar.style.display = 'none';
+    var text = document.createElement('div');
+    text.className = 'rb-text';
+    var x = document.createElement('div');
+    x.className = 'rb-x';
+    x.textContent = '\u00d7';
+    bar.appendChild(text);
+    bar.appendChild(x);
+    if (form && form.parentNode) { form.parentNode.insertBefore(bar, form); }
+    var api = {
+      set: function (quote) {
+        replyState = quote;
+        if (!quote) { bar.style.display = 'none'; return; }
+        text.textContent = 'Replying to ' + (quote.name || 'message') + ': ' + String(quote.text || '').slice(0, 80);
+        bar.style.display = 'flex';
+      },
+      clear: function () { api.set(null); }
+    };
+    x.addEventListener('click', function () { api.clear(); });
+    activeReplyBar = api;
+    return api;
+  }
+
   /* ------------------------------------------------------------------ chat */
   function renderMessages(feed, messages) {
     feed.innerHTML = '';
@@ -306,8 +453,32 @@
       if (!feed.querySelector('.lumis-bubble')) {
         renderMessages(feed, (d && d.messages) || []);
       }
+      wireReplies();
       approvalCards(feed);
     });
+
+    var replyBar = replyBarFor(form);
+
+    var wireReplies = function () {
+      var bubbles = feed.querySelectorAll('.lumis-bubble[data-mid]');
+      for (var i = 0; i < bubbles.length; i++) {
+        (function (bubble) {
+          if (bubble.getAttribute('data-reply-wired')) { return; }
+          bubble.setAttribute('data-reply-wired', '1');
+          longPress(bubble, function () {
+            var mid = bubble.getAttribute('data-mid');
+            var isMe = bubble.classList.contains('me');
+            actionSheet([{
+              label: 'Reply', emoji: '\u21a9',
+              onPick: function () {
+                setReply({ id: mid, name: isMe ? 'You' : 'Lumis', text: bubble.textContent });
+                if (input) { input.focus(); }
+              }
+            }]);
+          });
+        })(bubbles[i]);
+      }
+    };
 
     /* The design has no send button: the mic turns into a send arrow while
        the composer holds text, and Enter sends too. Same button, same size,
@@ -345,12 +516,22 @@
       if (!text || running) { return; }
       input.value = '';
       paintButton();
+      var sentQuote = replyState;
       var mine = document.createElement('div');
       mine.className = 'lumis-bubble me';
-      mine.textContent = text;
+      if (sentQuote) {
+        var quoteEl = quoteNode(sentQuote);
+        if (quoteEl) { mine.appendChild(quoteEl); }
+      }
+      var mineBody = document.createElement('div');
+      mineBody.textContent = text;
+      mine.appendChild(mineBody);
+      clearReply();
       var placeholder = feed.querySelector('p');
       if (placeholder && !feed.querySelector('.lumis-bubble')) { placeholder.remove(); }
       feed.appendChild(mine);
+      mine.setAttribute('data-mid', 'sent-' + Date.now());
+      wireReplies();
 
       var bot = document.createElement('div');
       bot.className = 'lumis-bubble bot';
@@ -376,7 +557,7 @@
       fetch('/api/chat/stream' + Q, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, agent_id: AGENT }),
+        body: JSON.stringify({ message: text, agent_id: AGENT, reply_to: sentQuote || null }),
         signal: controller ? controller.signal : undefined
       }).then(function (res) {
         if (!res.ok || !res.body || !res.body.getReader) {
@@ -498,13 +679,25 @@
       who.textContent = name;
       bubble.appendChild(who);
     }
+    if (m.pinned) {
+      var pin = document.createElement('div');
+      pin.className = 'lumis-pin';
+      pin.textContent = 'Pinned';
+      bubble.appendChild(pin);
+    }
+    var quote = quoteNode(m.reply_to);
+    if (quote) { bubble.appendChild(quote); }
     var body = document.createElement('div');
     body.textContent = m.text;
     bubble.appendChild(body);
+    var reactions = reactionRow(m.reactions);
+    if (reactions) { bubble.appendChild(reactions); }
     return bubble;
   }
 
-  function renderGroupMessages(feed, messages) {
+  function GID_OF() { return params.get('group') || ''; }
+
+  function renderGroupMessages(feed, messages, reload) {
     feed.innerHTML = '';
     if (!messages.length) {
       var empty = document.createElement('p');
@@ -517,8 +710,46 @@
     var lastSpeaker = '';
     messages.forEach(function (m) {
       var speaker = String(m.role || '');
-      feed.appendChild(groupBubble(m, speaker !== lastSpeaker));
+      var node = groupBubble(m, speaker !== lastSpeaker);
       lastSpeaker = speaker;
+      if (m.id) { node.setAttribute('data-mid', String(m.id)); }
+      var speakerName = String(m.role || '').indexOf('agent:') === 0
+        ? String(m.role).split(':').slice(1).join(':')
+        : (m.role === 'user' ? 'You' : 'Message');
+      if (node.classList.contains('lumis-bubble')) {
+        longPress(node, function () {
+          var rows = [{
+            label: 'Reply', emoji: '\u21a9',
+            onPick: function () {
+              setReply({ id: String(m.id || ''), name: speakerName, text: m.text });
+              var box = document.getElementById('chat-input');
+              if (box) { box.focus(); }
+            }
+          }];
+          if (m.id) {
+            rows.push({
+              label: m.pinned ? 'Unpin' : 'Pin', emoji: '\ud83d\udccc',
+              onPick: function () {
+                api('/api/group/pin', { method: 'POST', body: { group_id: GID_OF(feed), id: m.id } }).then(function () {
+                  if (reload) { reload(); }
+                });
+              }
+            });
+            ['\ud83d\udc4d', '\u2764\ufe0f', '\ud83d\ude02'].forEach(function (emoji) {
+              rows.push({
+                label: 'React ' + emoji, emoji: emoji,
+                onPick: function () {
+                  api('/api/group/react', { method: 'POST', body: { group_id: GID_OF(feed), id: m.id, emoji: emoji } }).then(function () {
+                    if (reload) { reload(); }
+                  });
+                }
+              });
+            });
+          }
+          actionSheet(rows);
+        });
+      }
+      feed.appendChild(node);
     });
     feed.scrollTop = feed.scrollHeight;
   }
@@ -547,7 +778,7 @@
     function load() {
       api('/api/group/messages?group_id=' + encodeURIComponent(GID)).then(function (d) {
         if (d && d.group) { setGroupHeader(d.group); }
-        renderGroupMessages(feed, (d && d.messages) || []);
+        renderGroupMessages(feed, (d && d.messages) || [], load);
       });
     }
     load();
@@ -555,6 +786,8 @@
     var mic = document.querySelector('[aria-label="Voice dictation"]');
     var MIC_CLASS = mic ? mic.className : '';
     var SEND_CLASS = 'inline-flex items-center justify-center w-9 h-9 shrink-0 rounded-full backdrop-blur-xl bg-accent/85 text-on-accent border border-light-primary/25 dark:border-dark-primary/25 ring-1 ring-inset ring-light-primary/25 dark:ring-dark-primary/25 transition-opacity duration-state-change ease-state-change hover:opacity-90 active:scale-95';
+
+    var replyBar = replyBarFor(form);
 
     function syncComposer() {
       if (!mic || !input) { return; }
@@ -573,14 +806,20 @@
       syncComposer();
       var placeholder = feed.querySelector('p');
       if (placeholder && !feed.querySelector('.lumis-bubble')) { placeholder.remove(); }
-      feed.appendChild(groupBubble({ role: 'user', text: text }));
+      var sentQuote = replyState;
+      var mineNode = groupBubble({ role: 'user', text: text });
+      var mineQuote = quoteNode(sentQuote);
+      if (mineQuote) { mineNode.insertBefore(mineQuote, mineNode.firstChild); }
+      feed.appendChild(mineNode);
+      clearReply();
       var thinking = document.createElement('div');
       thinking.className = 'lumis-bubble bot';
       thinking.textContent = '…';
       feed.appendChild(thinking);
       feed.scrollTop = feed.scrollHeight;
-      api('/api/group/chat', { method: 'POST', body: { group_id: GID, message: text } }).then(function (d) {
+      api('/api/group/chat', { method: 'POST', body: { group_id: GID, message: text, reply_to: sentQuote || null } }).then(function (d) {
         thinking.parentNode && thinking.parentNode.removeChild(thinking);
+        if (d && d.user_id) { mineNode.setAttribute('data-mid', String(d.user_id)); }
         var replies = (d && d.replies) || [];
         if (!replies.length) {
           var err = document.createElement('div');
