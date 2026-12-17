@@ -4910,6 +4910,19 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
         return res
 
     if cmd == "/approve":
+        if PHASE3_API is not None:
+            try:
+                pend = PHASE3_API.approvals.pending(_agent_for_chat(chat_id))
+            except Exception:
+                pend = []
+            with STATE_LOCK:
+                no_legacy = not PENDING_APPROVALS
+            if pend and no_legacy:
+                rid = arg.strip() if any(p.get("id") == arg.strip() for p in pend) else str(pend[0].get("id"))
+                out = PHASE3_API.approvals.decide(rid, "allow_once")
+                if out.get("ok"):
+                    return f"Approved `{rid}` ({pend[0].get('tool')}). Result:\n{str(out.get('result') or '')[:1500]}"
+                return f"Approve failed: {out.get('error')}"
         with STATE_LOCK:
             now_ts = time.time()
             for k in list(PENDING_APPROVALS.keys()):
@@ -4923,6 +4936,19 @@ def handle_command(chat_id: str, text: str) -> Optional[str]:
         return f"Approved `{tid}` ({action['tool_name']}). Result:\n{out[:3500]}"
 
     if cmd == "/cancel":
+        if PHASE3_API is not None:
+            try:
+                pend = PHASE3_API.approvals.pending(_agent_for_chat(chat_id))
+            except Exception:
+                pend = []
+            with STATE_LOCK:
+                no_legacy = not PENDING_APPROVALS
+            if pend and no_legacy:
+                rid = arg.strip() if any(p.get("id") == arg.strip() for p in pend) else str(pend[0].get("id"))
+                out = PHASE3_API.approvals.decide(rid, "deny")
+                if out.get("ok"):
+                    return f"Cancelled `{rid}` ({pend[0].get('tool')}). Kuch nahi chala."
+                return f"Cancel failed: {out.get('error')}"
         with STATE_LOCK:
             if not PENDING_APPROVALS:
                 return "No pending actions."
@@ -7099,6 +7125,8 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 reply = "Empty message."
             elif msg_text.startswith("/"):
                 reply = handle_command(target_chat, msg_text)
+            elif _yes_no_intent(msg_text):
+                reply = handle_command(target_chat, "/approve" if _yes_no_intent(msg_text) == "yes" else "/cancel")
             else:
                 with STATE_LOCK:
                     RECENT_SHOTS.clear()
@@ -7312,6 +7340,19 @@ def start_http_server() -> None:
 # Telegram Polling Loop (Text + Voice + Photo Vision)
 # ---------------------------------------------------------------------------
 TELEGRAM_SEEN_MSG_IDS: set = set()
+
+
+YES_WORDS = {"haan", "ha", "han", "yes", "y", "ok", "okay", "kar de", "karde", "bhej de", "bhejde", "approve", "go", "chal", "theek hai", "thik hai", "allow"}
+NO_WORDS = {"nahi", "na", "no", "n", "cancel", "mat kar", "matkar", "ruk", "stop", "rehne de", "deny"}
+
+
+def _yes_no_intent(text: str) -> str:
+    t = re.sub(r"[^a-z ]", "", str(text or "").lower()).strip()
+    if t in YES_WORDS:
+        return "yes"
+    if t in NO_WORDS:
+        return "no"
+    return ""
 
 
 def process_update(update: Dict[str, Any]) -> None:
