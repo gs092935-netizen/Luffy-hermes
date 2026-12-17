@@ -4841,30 +4841,51 @@ def stream_groq_reply(agent: Dict[str, Any], message: str, emit) -> str:
         "temperature": 0.6,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": message}],
     }
-    req = urllib.request.Request(
-        GROQ_BASE_URL.rstrip("/") + "/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
-        method="POST",
-    )
-    full = []
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        for raw in resp:
-            line = raw.decode("utf-8", errors="replace").strip()
-            if not line.startswith("data:"):
+    body = json.dumps(payload).encode("utf-8")
+    url = GROQ_BASE_URL.rstrip("/") + "/chat/completions"
+    # Groq's edge answers 403 to the bare python-urllib user agent, so send a
+    # real one and fall back to a browser string if the edge still refuses.
+    last_exc = None
+    for ua in (USER_AGENT, "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"):
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "text/event-stream",
+                "Authorization": "Bearer " + key,
+                "User-Agent": ua,
+            },
+            method="POST",
+        )
+        full = []
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                for raw in resp:
+                    line = raw.decode("utf-8", errors="replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    chunk = line[5:].strip()
+                    if chunk == "[DONE]":
+                        break
+                    try:
+                        obj = json.loads(chunk)
+                        delta = ((obj.get("choices") or [{}])[0].get("delta") or {}).get("content") or ""
+                    except Exception:
+                        continue
+                    if delta:
+                        full.append(delta)
+                        emit(delta)
+            return "".join(full)
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            log.warning("groq stream HTTP %s with ua=%s", exc.code, ua[:24])
+            if exc.code in (403, 429):
                 continue
-            chunk = line[5:].strip()
-            if chunk == "[DONE]":
-                break
-            try:
-                obj = json.loads(chunk)
-                delta = ((obj.get("choices") or [{}])[0].get("delta") or {}).get("content") or ""
-            except Exception:
-                continue
-            if delta:
-                full.append(delta)
-                emit(delta)
-    return "".join(full)
+            raise
+    if last_exc is not None:
+        raise last_exc
+    return ""
 
 
 def group_purge(group_id: str, keep_last: int) -> Dict[str, Any]:
@@ -5715,16 +5736,31 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                     pass
 
             reply = ""
+            streamed = False
             try:
                 reply = stream_groq_reply(agent, message, emit) if message else ""
+                streamed = bool(reply)
             except Exception as exc:
                 log.warning("stream chat failed: %s", redact_secrets(str(exc)))
+            if message and not streamed:
+                # Never leave the bubble empty: answer through the normal
+                # provider chain and paint the whole reply at once.
                 try:
-                    self.wfile.write((json.dumps({"error": "Stream unavailable, try again."}) + "\n").encode("utf-8"))
-                    self.wfile.flush()
-                except Exception:
-                    pass
-            if reply and LUMIS_DB is not None and LUMIS_DB.enabled():
+                    reply = run_agent_turn(
+                        agent_chat_key(agent["id"]),
+                        message,
+                        max_turns=MAX_AGENT_TURNS,
+                        agent_persona=str(agent.get("persona", "")),
+                        agent_name=str(agent.get("name", "")),
+                        model_override=str(agent.get("model", "")),
+                    )
+                    reply = clean_ai_slop(redact_secrets(reply or ""))
+                    log.info("stream fallback reply via provider chain (%s chars)", len(reply))
+                    if reply:
+                        emit(reply)
+                except Exception as exc2:
+                    log.warning("stream fallback failed: %s", redact_secrets(str(exc2)))
+            if streamed and reply and LUMIS_DB is not None and LUMIS_DB.enabled():
                 LUMIS_DB.add_message(agent["id"], "user", message)
                 LUMIS_DB.add_message(agent["id"], "assistant", reply)
             try:
