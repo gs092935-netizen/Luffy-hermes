@@ -909,7 +909,108 @@ class GitHubBrain:
             return []
 
 
-BRAIN = GitHubBrain()
+class DbBrain:
+    """Brain storage inside Postgres, so user memory never lands in the public repo.
+
+    Same interface as GitHubBrain (read / write / list_dir / append_line / rollback)
+    but every blob lives in app_kv under "brain:<path>". GitHub is read once per file
+    as a migration source, then the DB copy wins.
+    """
+
+    KEY_PREFIX = "brain:"
+
+    def __init__(self) -> None:
+        self.cache: Dict[str, str] = {}
+        self.checkpoints: Dict[str, str] = {}
+        self.lock = threading.RLock()
+
+    @property
+    def enabled(self) -> bool:
+        return bool(LUMIS_DB is not None and LUMIS_DB.enabled())
+
+    def _key(self, path: str) -> str:
+        return self.KEY_PREFIX + path.lstrip("/")
+
+    def read(self, path: str, default: str = "", use_cache: bool = True) -> str:
+        clean = path.lstrip("/")
+        with self.lock:
+            if use_cache and clean in self.cache:
+                return self.cache[clean]
+        value = None
+        if self.enabled:
+            try:
+                value = LUMIS_DB.kv_get(self._key(clean), None)
+            except Exception as exc:
+                log.warning("brain db read failed for %s: %s", clean, redact_secrets(str(exc))[:120])
+        if value is None and GITHUB_BRAIN is not None:
+            migrated = GITHUB_BRAIN.read(clean, "")
+            if migrated:
+                value = migrated
+                if self.enabled:
+                    try:
+                        LUMIS_DB.kv_set(self._key(clean), migrated)
+                    except Exception:
+                        pass
+        text = str(value if value is not None else default)
+        with self.lock:
+            self.cache[clean] = text
+        return text
+
+    def write(self, path: str, content: str, message: Optional[str] = None) -> bool:
+        clean = path.lstrip("/")
+        with self.lock:
+            prev = self.cache.get(clean)
+            if prev is not None and prev != content:
+                self.checkpoints[clean] = prev
+            self.cache[clean] = content
+        if not self.enabled:
+            return True
+        try:
+            LUMIS_DB.kv_set(self._key(clean), content)
+            return True
+        except Exception as exc:
+            log.warning("brain db write failed for %s: %s", clean, redact_secrets(str(exc))[:120])
+            return False
+
+    def append_line(self, path: str, line: str, max_lines: int = 250) -> bool:
+        existing = self.read(path, "")
+        lines = [ln for ln in existing.splitlines() if ln.strip()]
+        lines.append(str(line).strip())
+        if len(lines) > max_lines:
+            lines = lines[-max_lines:]
+        return self.write(path, "\n".join(lines) + "\n", f"brain: append {path}")
+
+    def list_dir(self, folder: str) -> List[str]:
+        clean = folder.strip("/")
+        prefix = self._key(clean) + "/"
+        names: set = set()
+        if self.enabled:
+            try:
+                items = LUMIS_DB.kv_items(prefix) or {}
+                for key in items:
+                    rest = str(key)[len(prefix):] if str(key).startswith(prefix) else str(key)
+                    names.add(rest.split("/")[0])
+            except Exception as exc:
+                log.warning("brain db list failed for %s: %s", clean, redact_secrets(str(exc))[:120])
+        if not names and GITHUB_BRAIN is not None:
+            try:
+                names.update(GITHUB_BRAIN.list_dir(clean) or [])
+            except Exception:
+                pass
+        return sorted(n for n in names if n)
+
+    def rollback(self, path: str) -> str:
+        clean = path.lstrip("/")
+        with self.lock:
+            prev = self.checkpoints.pop(clean, None)
+        if prev is None:
+            return f"No checkpoint for `{clean}`."
+        self.write(clean, prev, f"brain: rollback {clean}")
+        return f"Rolled back `{clean}`."
+
+
+GITHUB_BRAIN = GitHubBrain()
+BRAIN: Any = GITHUB_BRAIN  # switched to DbBrain once the Postgres layer is imported
 
 # ---------------------------------------------------------------------------
 # Durable state (Neon Postgres through DATABASE_URL)
@@ -923,6 +1024,15 @@ try:
 except Exception as _db_error:  # pragma: no cover - optional dependency
     LUMIS_DB = None
     log.warning("Durable Postgres layer unavailable: %s", _db_error)
+
+# User memory must not live in the public repo: with Postgres available the brain
+# reads and writes there, and GitHub is only a one-time migration source.
+try:
+    if LUMIS_DB is not None and LUMIS_DB.enabled():
+        BRAIN = DbBrain()
+        log.info("brain storage: Postgres (public repo writes disabled)")
+except Exception as _brain_error:  # pragma: no cover - defensive
+    log.warning("DbBrain unavailable, keeping GitHub brain: %s", _brain_error)
 
 try:  # Phase 4: memory, routines, connector permissions, MCP, skill library
     from lumis_core import phase4 as P4
