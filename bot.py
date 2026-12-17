@@ -5260,11 +5260,14 @@ def group_messages(group_id: str, limit: int = 40) -> List[Dict[str, Any]]:
         app_setting_set("group_msgs:" + group_id, rows[-200:])
     for r in rows[-limit:]:
         reactions = r.get("reactions") if isinstance(r.get("reactions"), dict) else {}
+        text = str(r.get("text", ""))
+        if "NO_RESPONSE" in text:
+            text = "\n".join(line for line in text.splitlines() if "NO_RESPONSE" not in line).strip()
         out.append(
             {
                 "id": str(r.get("id", "")),
                 "role": str(r.get("role", "")),
-                "text": str(r.get("text", "")),
+                "text": text,
                 "ts": str(r.get("ts", "")),
                 "reply_to": r.get("reply_to") if isinstance(r.get("reply_to"), dict) else None,
                 "reactions": {str(k): int(v) for k, v in reactions.items() if str(k)},
@@ -5374,6 +5377,7 @@ def group_chat(group_id: str, message: str, reply_to: Optional[Dict[str, Any]] =
     else:
         targets = [(m, True) for m in members]
 
+    notice_holder: Dict[str, str] = {}
     replies: List[Dict[str, str]] = []
     for agent, optional in targets:
         try:
@@ -5394,6 +5398,16 @@ def group_chat(group_id: str, message: str, reply_to: Optional[Dict[str, Any]] =
                 continue
             lines.append(line)
         body = "\n".join(lines).strip()
+        # The provider fallback prefixes every reply with the same tunnel warning.
+        # It belongs in one chip, not inside each bubble.
+        kept = []
+        for line in body.splitlines():
+            low = line.lower()
+            if "self-hosted tunnel" in low and "offline" in low:
+                notice_holder["text"] = "Self-hosted model offline — cloud model answering"
+                continue
+            kept.append(line)
+        body = "\n".join(kept).strip()
         # A bot that decides to stay quiet sometimes writes NO_RESPONSE under its
         # own text; drop that line instead of showing it to the boss.
         if "NO_RESPONSE" in body:
@@ -5408,7 +5422,7 @@ def group_chat(group_id: str, message: str, reply_to: Optional[Dict[str, Any]] =
             group_add_message(group_id, card_role, handoff_text)
             replies.append({"agent_id": agent["id"], "name": speaker, "text": handoff_text,
                             "handoff": {"from": speaker, "to": handoff_to}})
-    return {"ok": True, "replies": replies, "user_id": user_id}
+    return {"ok": True, "replies": replies, "user_id": user_id, "notice": notice_holder.get("text", "")}
 
 
 VAULT_SEED_KEYS = [
