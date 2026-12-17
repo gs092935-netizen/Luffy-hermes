@@ -5894,6 +5894,8 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                         "arguments": {
                             "spreadsheet_id": sheet_id,
                             "range": "Email Tracker!A1",
+                            "valueInputOption": "USER_ENTERED",
+                            "insertDataOption": "INSERT_ROWS",
                             "values": [["PROBE2", "leadfinder probe pinned", marker, "probe", "", now_ist_str()]],
                         },
                     },
