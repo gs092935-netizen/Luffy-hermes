@@ -223,7 +223,10 @@
         setHeaderAgent(d.agent);
         localStorage.setItem('lumis-agent', d.agent.id || AGENT);
       }
-      renderMessages(feed, (d && d.messages) || []);
+      // A send can finish before this first load does; never wipe what the user just typed.
+      if (!feed.querySelector('.lumis-bubble')) {
+        renderMessages(feed, (d && d.messages) || []);
+      }
     });
 
     /* The design has no send button: the mic turns into a send arrow while
