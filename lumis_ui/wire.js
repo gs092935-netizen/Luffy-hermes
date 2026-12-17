@@ -47,11 +47,11 @@
 
   var style = document.createElement('style');
   style.textContent = [
-    '.lumis-bubble{max-width:88%;border-radius:16px;padding:12px 14px;font-size:15px;line-height:1.45;white-space:pre-wrap;word-break:break-word}',
-    '.lumis-bubble.me{align-self:flex-end;background:#4F7BFF;color:#fff}',
-    '.lumis-bubble.bot{align-self:flex-start;background:rgba(127,127,127,.14);border:1px solid rgba(127,127,127,.22);color:inherit}',
+    '.lumis-bubble{max-width:88%;border-radius:var(--radius-2xl,20px);padding:10px 16px;font-size:15px;line-height:22px;white-space:pre-wrap;word-break:break-word}',
+    '.lumis-bubble.me{align-self:flex-end;background:#3E3E3E;color:#F5F5F5}',
+    '.lumis-bubble.bot{align-self:flex-start;background:#232323;color:#F5F5F5}',
     '.lumis-meta{font-size:11px;opacity:.6;margin-top:4px}',
-    '.lumis-who{font-size:11px;font-weight:600;opacity:.75;margin-bottom:4px;letter-spacing:.01em}',
+    '.lumis-who{font-size:11px;line-height:16px;font-weight:600;margin-bottom:4px;letter-spacing:.01em}',
     '.lumis-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9999;background:rgba(20,22,28,.95);color:#fff;padding:10px 16px;border-radius:999px;font:500 13px/1.3 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:88vw;text-align:center}',
     '.lumis-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px}',
     '.lumis-modal .card{width:100%;max-width:440px;background:#14161c;color:#fff;border-radius:18px;padding:16px;font:400 14px/1.4 system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5);max-height:88vh;overflow:auto}',
@@ -62,8 +62,10 @@
     '.lumis-modal button{flex:1;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}',
     '.lumis-modal button.primary{background:#4F7BFF;border-color:#4F7BFF}',
     '.lumis-keys{margin-top:12px;display:flex;flex-direction:column;gap:8px}',
-    '.lumis-key{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(127,127,127,.12);border:1px solid rgba(127,127,127,.2);font:400 13px system-ui,sans-serif}',
-    '.lumis-key b{font-weight:600}',
+    '.lumis-key{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:var(--radius-md,10px);background:#232323;border:1px solid rgba(245,245,245,.10);font:400 13px/18px system-ui,sans-serif}',
+    '.lumis-key b{font-weight:500;font-size:14px;line-height:20px}',
+    '.lumis-key .val{color:rgba(245,245,245,.66);font:400 13px/18px ui-monospace,SFMono-Regular,Menlo,monospace}',
+    '.lumis-key .chev{color:rgba(245,245,245,.54);font-size:16px;line-height:1}',
     '.lumis-key button{background:transparent;border:1px solid rgba(127,127,127,.35);color:inherit;border-radius:8px;padding:4px 10px;font:500 12px system-ui,sans-serif;cursor:pointer;flex:0 0 auto}'
   ].join('\n');
   document.head.appendChild(style);
@@ -300,13 +302,24 @@
   /* ----------------------------------------------------------------- group */
   /* Same chat design, one thread per group: every bot message carries the
      name of the agent that said it. */
-  function groupBubble(m) {
+  var BOT_COLORS = ['#3EC5A8', '#F5A03C', '#6A6BF5', '#9B5CF6', '#3B82F6', '#F2622A', '#D9508A'];
+
+  function botColor(name) {
+    var hash = 0;
+    var s = String(name || '');
+    for (var i = 0; i < s.length; i++) { hash = (hash * 31 + s.charCodeAt(i)) % 9973; }
+    return BOT_COLORS[hash % BOT_COLORS.length];
+  }
+
+  function groupBubble(m, showWho) {
     var bubble = document.createElement('div');
     bubble.className = 'lumis-bubble ' + (m.role === 'user' ? 'me' : 'bot');
-    if (m.role !== 'user') {
+    if (m.role !== 'user' && showWho !== false) {
+      var name = String(m.role || '').split(':').slice(1).join(':') || 'agent';
       var who = document.createElement('div');
       who.className = 'lumis-who';
-      who.textContent = String(m.role || '').split(':').slice(1).join(':') || 'agent';
+      who.style.color = botColor(name);
+      who.textContent = name;
       bubble.appendChild(who);
     }
     var body = document.createElement('div');
@@ -325,7 +338,12 @@
       feed.appendChild(empty);
       return;
     }
-    messages.forEach(function (m) { feed.appendChild(groupBubble(m)); });
+    var lastSpeaker = '';
+    messages.forEach(function (m) {
+      var speaker = String(m.role || '');
+      feed.appendChild(groupBubble(m, speaker !== lastSpeaker));
+      lastSpeaker = speaker;
+    });
     feed.scrollTop = feed.scrollHeight;
   }
 
@@ -394,8 +412,11 @@
           err.textContent = (d && d.error) || 'No reply came back.';
           feed.appendChild(err);
         }
+        var lastSpeaker = text ? 'user' : '';
         replies.forEach(function (r) {
-          feed.appendChild(groupBubble({ role: 'agent:' + (r.name || 'agent'), text: r.text }));
+          var role = 'agent:' + (r.name || 'agent');
+          feed.appendChild(groupBubble({ role: role, text: r.text }, role !== lastSpeaker));
+          lastSpeaker = role;
         });
         feed.scrollTop = feed.scrollHeight;
         waiting = false;
@@ -672,7 +693,8 @@
         return;
       }
       list.innerHTML = keys.map(function (k) {
-        return '<div class="lumis-key"><span><b>' + esc(k.key_name) + '</b><br><span style="opacity:.7">' + esc(k.masked_value || '••••') + ' · ' + esc(k.category || 'other') + '</span></span>' +
+        return '<div class="lumis-key"><span><b>' + esc(k.key_name) + '</b><br><span class="val">' + esc(k.masked_value || '••••') + ' · ' + esc(k.category || 'other') + '</span></span>' +
+          '<span class="chev" aria-hidden="true">›</span>' +
           '<button type="button" data-del="' + esc(k.key_name) + '">Delete</button></div>';
       }).join('');
       list.querySelectorAll('[data-del]').forEach(function (btn) {
