@@ -790,6 +790,9 @@ def computer_status() -> Dict[str, Any]:
             "id": session.get("id"),
             "url": session.get("url", ""),
             "viewer_url": session.get("viewer_url", ""),
+            # Steel's debugUrl is the embeddable live view: it renders in a frame
+            # and accepts clicks and typing, which is what "take over" needs.
+            "frame_url": session.get("debug_url") or session.get("viewer_url", ""),
             "started_at": session.get("started_at", ""),
             "timeout_s": session.get("timeout_s", 900),
         },
@@ -870,6 +873,7 @@ def computer_shot(goto_url: str = "") -> Dict[str, Any]:
             "ok": False,
             "error": f"Frame grab failed: {str(exc)[:160]}",
             "viewer_url": session.get("viewer_url", ""),
+            "frame_url": session.get("debug_url") or session.get("viewer_url", ""),
             "session_url": session.get("url", ""),
         }
 
