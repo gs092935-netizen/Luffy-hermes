@@ -3225,6 +3225,8 @@ HARD_DENY_PATTERNS = [
 ]
 
 
+TURN_DEADLINES: Dict[str, float] = {}
+
 APP_DIR = os.path.abspath(os.path.dirname(__file__) or ".")
 
 
@@ -3251,6 +3253,10 @@ def _app_dir_hit(body: str) -> str:
         rf"\b(shutil\.move|os\.rename)\s*\([^)]*{app}",
         rf"\.(write_text|write_bytes|unlink|rename|replace)\s*\(",
         rf"Path\s*\([^)]*{app}[^)]*\)",
+        rf"\btar\b[^\n]*-C\s*['\"]?{app}",
+        rf"\bunzip\b[^\n]*-d\s*['\"]?{app}",
+        rf"\bgit\s+-C\s*{app}\b[^\n]*\bapply\b",
+        rf"\bos\.chdir\s*\(\s*['\"]{app}",
     ]
     for pattern in patterns:
         if re.search(pattern, body, re.IGNORECASE | re.MULTILINE):
@@ -3981,7 +3987,7 @@ def execute_tool(
                 return f"BLOCKED by Hard Deny List: destructive command pattern `{pat}` is permanently forbidden."
 
     # Phase 3 approval policy: block list, spending limits, Ask/Auto/Never modes.
-    _dl = float((globals().get("TURN_DEADLINE_AT") or 0))
+    _dl = float(TURN_DEADLINES.get(str(chat_id)) or 0)
     if _dl and time.time() > _dl:
         return "Deadline hit: ye tool ab nahi chala. Kaam chhota karke bolo."
 
@@ -4636,7 +4642,8 @@ def run_agent_turn(
 
         turn_deadline = time.time() + TURN_DEADLINE_SECONDS
         snap["turn_deadline"] = turn_deadline
-        globals()["TURN_DEADLINE_AT"] = turn_deadline
+        with STATE_LOCK:
+            TURN_DEADLINES[str(chat_id)] = turn_deadline
         for turn in range(max_turns):
             if time.time() > turn_deadline:
                 final_reply = (
@@ -4786,6 +4793,8 @@ def run_agent_turn(
                     ACTIVE_JOBS.pop(old_k, None)
         persist_jobs_async()
 
+        with STATE_LOCK:
+            TURN_DEADLINES.pop(str(chat_id), None)
         log_session_event(chat_id, "user", user_text)
         log_session_event(chat_id, "assistant", final_reply)
 
@@ -4796,7 +4805,8 @@ def run_agent_turn(
             log.info("chat %s switched mode mid-job; job %s ran as %s", chat_id, job_id, job_mode)
         return final_reply
     except Exception:
-        globals()["TURN_DEADLINE_AT"] = 0
+        with STATE_LOCK:
+            TURN_DEADLINES.pop(str(chat_id), None)
         with STATE_LOCK:
             ACTIVE_JOBS[job_id]["status"] = "ERROR"
             STOP_FLAGS.pop(job_id, None)
