@@ -444,9 +444,21 @@ async function loadAgents() {
   state.groups = (g && g.groups) || [];
   if (!d || !d.ok) { $('agentList').innerHTML = '<div class="loading">Could not load agents.</div>'; return; }
   state.agents = d.agents || [];
+  const c = await api('/api/conversations').catch(() => ({ ok: false }));
+  state.convos = (c && c.conversations) || [];
   renderAgents();
   renderTopActions();
 }
+function convRowMeta(kind, id) {
+  const row = (state.convos || []).filter(c => c.kind === kind && c.id === id)[0];
+  return row || { unread: 0, archived: false };
+}
+
+function sectionLabel(text, count) {
+  return '<div class="row-section" style="margin:14px 4px 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.55">' +
+    esc(text) + (count ? ' · ' + count : '') + '</div>';
+}
+
 function renderAgents() {
   const box = $('agentList');
   if (!state.agents.length) { box.innerHTML = '<div class="loading">No agents yet.</div>'; return; }
@@ -464,7 +476,7 @@ function renderAgents() {
     mascot_id: ((g.members || [])[0] || {}).mascot_id, color: '',
     last_text: g.last_text, last_role: g.last_role, last_ts: g.last_ts
   }))).sort((x, y) => tsVal(y.last_ts) - tsVal(x.last_ts));
-  box.innerHTML = convos.map(c => {
+  const rowHtml = (c) => {
     const isGroup = c.kind === 'group';
     const unread = isUnread({ id: c.id, last_ts: c.last_ts, last_role: String(c.last_role || '').indexOf('agent:') === 0 ? 'assistant' : c.last_role });
     let preview = 'New chat — send the first message';
@@ -479,9 +491,44 @@ function renderAgents() {
       '<div class="row-sub">' + esc(preview) + '</div></div>' +
       '<div class="row-side"><div class="row-time">' + esc(fmtWhen(c.last_ts)) + '</div>' +
       (unread ? '<span class="dot-unread"></span>' : '') + '</div></button>';
-  }).join('');
+  };
+  const withMeta = convos.map(c => Object.assign({}, c, convRowMeta(c.kind, c.id)));
+  const active = withMeta.filter(c => !c.archived);
+  const archived = withMeta.filter(c => c.archived);
+  const unreadRows = active.filter(c => c.unread);
+  const bots = active.filter(c => c.kind === 'agent' && !c.unread);
+  const groups = active.filter(c => c.kind === 'group' && !c.unread);
+  let html = '';
+  if (unreadRows.length) { html += sectionLabel('Unread', unreadRows.length) + unreadRows.map(rowHtml).join(''); }
+  if (bots.length) { html += sectionLabel('Bots', bots.length) + bots.map(rowHtml).join(''); }
+  if (groups.length) { html += sectionLabel('Groups', groups.length) + groups.map(rowHtml).join(''); }
+  if (archived.length) { html += sectionLabel('Archived', archived.length) + archived.map(rowHtml).join(''); }
+  box.innerHTML = html;
   box.querySelectorAll('.agent-row').forEach(btn => {
-    btn.onclick = () => { haptic(); if (btn.dataset.group) { goDesignGroup(btn.dataset.group); return; } goDesignChat(btn.dataset.id); };
+    const id = btn.dataset.id;
+    const group = btn.dataset.group;
+    btn.onclick = () => {
+      haptic();
+      api('/api/read', { method: 'POST', body: { kind: group ? 'group' : 'agent', id: group || id } }).catch(() => {});
+      if (group) { goDesignGroup(group); return; }
+      goDesignChat(id);
+    };
+    const archive = () => {
+      const meta = convRowMeta(group ? 'group' : 'agent', group || id);
+      openSheet('Chat options', 'Archive hides this chat from the main list; it comes back from the Archived section.',
+        '<button class="btn" id="archToggle" style="width:100%">' + (meta.archived ? 'Unarchive' : 'Archive') + '</button>');
+      const btn2 = $('archToggle');
+      if (btn2) {
+        btn2.onclick = () => {
+          haptic();
+          api('/api/archive', { method: 'POST', body: { kind: group ? 'group' : 'agent', id: group || id, archived: !meta.archived } })
+            .then(() => { closeSheet(); loadAgents(); });
+        };
+      }
+    };
+    let timer = null;
+    btn.addEventListener('pointerdown', () => { timer = setTimeout(archive, 500); });
+    ['pointerup', 'pointercancel', 'pointermove'].forEach(ev => btn.addEventListener(ev, () => { if (timer) { clearTimeout(timer); timer = null; } }));
   });
 }
 
