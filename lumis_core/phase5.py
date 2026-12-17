@@ -793,6 +793,8 @@ def computer_status() -> Dict[str, Any]:
             # Steel's debugUrl is the embeddable live view: it renders in a frame
             # and accepts clicks and typing, which is what "take over" needs.
             "frame_url": session.get("debug_url") or session.get("viewer_url", ""),
+            "navigate_ok": session.get("navigate_ok"),
+            "navigate_error": session.get("navigate_error", ""),
             "started_at": session.get("started_at", ""),
             "timeout_s": session.get("timeout_s", 900),
         },
@@ -811,7 +813,9 @@ def computer_start(url: str = "https://example.com", timeout_s: int = 900) -> Di
         "headless": False,
         "blockAds": True,
         "inactivityTimeout": timeout_s * 1000,
-        "url": url,
+        # Portrait phone window: the live view frame is 9:14, so a portrait
+        # browser fills it instead of sitting letterboxed in black bars.
+        "dimensions": {"width": 390, "height": 844},
     }
     created = _steel("POST", "/v1/sessions", payload, timeout=60)
     if not created.get("ok"):
@@ -830,6 +834,17 @@ def computer_start(url: str = "https://example.com", timeout_s: int = 900) -> Di
         "created_at_epoch": time.time(),
         "timeout_s": timeout_s,
     }
+    # Steel ignores a URL on create, so the first navigation goes through the
+    # Commands API (plain HTTP: no Playwright driver involved).
+    nav = _steel("POST", f"/v1/sessions/{session_id}/commands", {"commands": [{"command": "navigate", "url": url}]}, timeout=60)
+    record["navigate_ok"] = bool(nav.get("ok"))
+    if not nav.get("ok"):
+        record["navigate_error"] = str(nav.get("error", ""))[:200]
+    else:
+        results = (nav.get("data") or {}).get("results") or []
+        if results and isinstance(results[0], dict) and results[0].get("error"):
+            record["navigate_ok"] = False
+            record["navigate_error"] = str(results[0].get("error"))[:200]
     kv_set(COMPUTER_SESSION_KEY, record)
     return {"ok": True, "session": record}
 
