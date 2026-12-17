@@ -6326,6 +6326,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                         timeout=20,
                     )
                     if st != 200 or not isinstance(data, list):
+                        out["errors"].append(f"walk {folder}: status {st} body {str(data)[:160]}")
                         return
                     for item in data:
                         path = str(item.get("path") or "")
