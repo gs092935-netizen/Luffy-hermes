@@ -5910,7 +5910,7 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                     payload={
                         "user_id": "default",
                         "connected_account_id": account_id,
-                        "arguments": {"spreadsheet_id": sheet_id, "ranges": ["Email Tracker!A1:F400"]},
+                        "arguments": {"spreadsheet_id": sheet_id, "ranges": ["Email Tracker!A1:F2000"]},
                     },
                     timeout=45,
                 )
