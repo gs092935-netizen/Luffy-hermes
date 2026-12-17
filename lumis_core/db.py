@@ -351,6 +351,18 @@ def add_message(agent_id: str, role: str, content: str, meta: Optional[Dict[str,
     return bool(_guard("add_message", False, _do))
 
 
+def delete_messages(agent_id: str) -> int:
+    """Wipe one agent's chat history, so /clear is not undone by the next turn."""
+    agent_id = str(agent_id or DEFAULT_AGENT_ID)[:32]
+
+    def _do() -> int:
+        with _connection() as conn:
+            cur = conn.execute("DELETE FROM messages WHERE agent_id=%s", (agent_id,))
+            return int(cur.rowcount or 0)
+
+    return _guard("delete_messages", 0, _do)
+
+
 def activity() -> Optional[Dict[str, Dict[str, Any]]]:
     """Per-agent message count plus the newest message, straight from the table."""
     def _do() -> Dict[str, Dict[str, Any]]:
