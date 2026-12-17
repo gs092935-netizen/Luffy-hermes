@@ -448,18 +448,34 @@ async function loadAgents() {
 function renderAgents() {
   const box = $('agentList');
   if (!state.agents.length) { box.innerHTML = '<div class="loading">No agents yet.</div>'; return; }
-  const groupRows = (state.groups || []).map(g =>
-    '<button class="row agent-row" data-group="' + esc(g.id) + '">' +
-    '<div class="row-main"><div class="row-title">' + esc(g.name) + '</div>' +
-    '<div class="row-sub">' + g.members.map(m => esc(m.name)).join(' · ') + '</div></div>' +
-    '<div class="row-side"><div class="row-time">group</div></div></button>').join('');
-  box.innerHTML = groupRows + state.agents.map(a => {
-    const unread = isUnread(a);
-    return '<button class="row agent-row" data-id="' + esc(a.id) + '">' +
-      mascotHtml(a) +
-      '<div class="row-main"><div class="row-title">' + esc(a.name) + '</div>' +
-      '<div class="row-sub">' + esc(agentPreview(a)) + '</div></div>' +
-      '<div class="row-side"><div class="row-time">' + esc(fmtWhen(a.last_ts)) + '</div>' +
+  // Groups and agents are the same kind of conversation row, newest first.
+  const tsVal = (ts) => {
+    if (!ts) return 0;
+    const d = new Date(String(ts).replace(' IST', '+05:30').replace(' ', 'T'));
+    return isNaN(d.getTime()) ? 0 : d.getTime();
+  };
+  const convos = state.agents.map(a => ({
+    kind: 'agent', id: a.id, name: a.name, mascot_id: a.mascot_id, color: a.color,
+    last_text: a.last_text, last_role: a.last_role, last_ts: a.last_ts
+  })).concat((state.groups || []).map(g => ({
+    kind: 'group', id: g.id, name: g.name,
+    mascot_id: ((g.members || [])[0] || {}).mascot_id, color: '',
+    last_text: g.last_text, last_role: g.last_role, last_ts: g.last_ts
+  }))).sort((x, y) => tsVal(y.last_ts) - tsVal(x.last_ts));
+  box.innerHTML = convos.map(c => {
+    const isGroup = c.kind === 'group';
+    const unread = isUnread({ id: c.id, last_ts: c.last_ts, last_role: String(c.last_role || '').indexOf('agent:') === 0 ? 'assistant' : c.last_role });
+    let preview = 'New chat — send the first message';
+    if (c.last_text) {
+      const role = String(c.last_role || '');
+      const who = role === 'user' ? 'You: ' : (role.indexOf('agent:') === 0 ? role.slice(6) + ': ' : '');
+      preview = who + c.last_text.replace(/\s+/g, ' ').slice(0, 70);
+    }
+    return '<button class="row agent-row" ' + (isGroup ? 'data-group="' + esc(c.id) + '"' : 'data-id="' + esc(c.id) + '"') + '>' +
+      mascotHtml(c) +
+      '<div class="row-main"><div class="row-title">' + esc(c.name) + '</div>' +
+      '<div class="row-sub">' + esc(preview) + '</div></div>' +
+      '<div class="row-side"><div class="row-time">' + esc(fmtWhen(c.last_ts)) + '</div>' +
       (unread ? '<span class="dot-unread"></span>' : '') + '</div></button>';
   }).join('');
   box.querySelectorAll('.agent-row').forEach(btn => {
