@@ -69,6 +69,7 @@
     '.lumis-sheet .sheet-row:active{background:rgba(245,245,245,.08)}',
     '.lumis-sheet .sheet-row .em{font-size:16px;line-height:1}',
     '.lumis-flash{animation:lumis-flash .9s ease-out}',
+    '.lumis-notice{display:flex;align-items:center;gap:6px;margin:0 12px 6px;padding:5px 10px;border-radius:999px;background:#241B10;border:1px solid #5C4314;color:#FCD34D;font:500 11.5px/16px system-ui,sans-serif;align-self:flex-start;width:fit-content}',
     /* The design resets list markers; rich replies keep their bullets. */
     '#chat-feed ul li::marker{content:"\\2022  " !important;color:inherit !important}',
     '@keyframes lumis-flash{0%{box-shadow:0 0 0 2px rgba(255,122,26,.9)}100%{box-shadow:0 0 0 2px rgba(255,122,26,0)}}',
@@ -889,6 +890,12 @@
       feed.scrollTop = feed.scrollHeight;
       api('/api/group/chat', { method: 'POST', body: { group_id: GID, message: text, reply_to: sentQuote || null } }).then(function (d) {
         thinking.parentNode && thinking.parentNode.removeChild(thinking);
+        if (d && d.notice && form && form.parentNode && !document.querySelector('.lumis-notice')) {
+          var chip = document.createElement('div');
+          chip.className = 'lumis-notice';
+          chip.textContent = d.notice;
+          form.parentNode.insertBefore(chip, form);
+        }
         if (d && d.user_id) { mineNode.setAttribute('data-mid', String(d.user_id)); }
         var replies = (d && d.replies) || [];
         if (!replies.length) {
