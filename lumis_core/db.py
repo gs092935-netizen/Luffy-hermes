@@ -471,6 +471,22 @@ def kv_set(key: str, value: Any) -> bool:
     return bool(_guard("kv_set", False, _do))
 
 
+def incr_counter(key: str, by: int = 1) -> Optional[int]:
+    """Atomic integer counter in app_kv, so concurrent turns cannot lose increments."""
+    def _do() -> int:
+        with _connection() as conn:
+            row = conn.execute(
+                "INSERT INTO app_kv(key,value,updated_at) VALUES(%s, to_jsonb(%s::int), NOW()) "
+                "ON CONFLICT (key) DO UPDATE SET "
+                "value = to_jsonb(((app_kv.value #>> '{}')::int + %s)), updated_at = NOW() "
+                "RETURNING (value #>> '{}')::int AS n",
+                (key, int(by), int(by)),
+            ).fetchone()
+        return int(row["n"]) if row else int(by)
+
+    return _guard("incr_counter", None, _do)
+
+
 def kv_items(prefix: str = "") -> Optional[Dict[str, Any]]:
     """All key/value pairs under a prefix (prefix stripped), for settings screens."""
     def _do() -> Dict[str, Any]:
