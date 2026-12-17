@@ -9,11 +9,11 @@
     "chat_id": "7802477160",
     "enabled": true,
     "last_run_date": "2026-12-17",
-    "last_run_ist": "2026-12-17 12:15 IST",
+    "last_run_ist": "2026-12-17 12:18 IST",
     "last_status": "OK",
     "last_receipt": {
       "agent": "agent1_lead_finder",
-      "run_at": "2026-12-17 06:45:00 IST",
+      "run_at": "2026-12-17 06:48:58 IST",
       "spreadsheet_id": "1KFtBs3CWT8h8X73S_BTWJU8GO_gdMrmOUnPvQN0w18Q",
       "target_count": 100,
       "raw_found": 13,
@@ -188,7 +188,7 @@
           "url": "https://www.performancehealth.com/",
           "source": "marketing_agencies",
           "route": "direct",
-          "found_at": "2026-12-17 06:43:40 IST"
+          "found_at": "2026-12-17 06:47:37 IST"
         },
         {
           "email": "vasolutions@performancehealth.com",
@@ -197,7 +197,7 @@
           "url": "https://www.performancehealth.com/",
           "source": "marketing_agencies",
           "route": "direct",
-          "found_at": "2026-12-17 06:43:40 IST"
+          "found_at": "2026-12-17 06:47:37 IST"
         },
         {
           "email": "support@dictionary.com",
@@ -206,7 +206,7 @@
           "url": "https://www.dictionary.com/browse/growth",
           "source": "marketing_agencies",
           "route": "steel_http",
-          "found_at": "2026-12-17 06:43:47 IST"
+          "found_at": "2026-12-17 06:47:44 IST"
         },
         {
           "email": "support@influencermetric.com",
@@ -215,7 +215,7 @@
           "url": "https://influencermetric.com/ugc",
           "source": "ugc_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:44:06 IST"
+          "found_at": "2026-12-17 06:48:02 IST"
         },
         {
           "email": "press@creatorsguildofamerica.org",
@@ -224,7 +224,7 @@
           "url": "https://creatorsguildofamerica.org/foundation/ugc-creator",
           "source": "ugc_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:44:06 IST"
+          "found_at": "2026-12-17 06:48:03 IST"
         },
         {
           "email": "contact@ugc101.com",
@@ -233,7 +233,7 @@
           "url": "https://ugc101.com/",
           "source": "ugc_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:44:10 IST"
+          "found_at": "2026-12-17 06:48:06 IST"
         },
         {
           "email": "support@ugcprogram.com",
@@ -242,7 +242,7 @@
           "url": "https://ugcprogram.com/",
           "source": "ugc_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:44:10 IST"
+          "found_at": "2026-12-17 06:48:07 IST"
         },
         {
           "email": "leah@ugcprogram.com",
@@ -251,7 +251,7 @@
           "url": "https://ugcprogram.com/",
           "source": "ugc_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:44:10 IST"
+          "found_at": "2026-12-17 06:48:07 IST"
         },
         {
           "email": "info@texas-wholesale.com",
@@ -260,7 +260,7 @@
           "url": "https://texas-wholesale.com/",
           "source": "ecom_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:44:13 IST"
+          "found_at": "2026-12-17 06:48:11 IST"
         },
         {
           "email": "sales@texas-wholesale.com",
@@ -269,7 +269,7 @@
           "url": "https://texas-wholesale.com/",
           "source": "ecom_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:44:13 IST"
+          "found_at": "2026-12-17 06:48:11 IST"
         },
         {
           "email": "support@swtrading.net",
@@ -278,7 +278,7 @@
           "url": "https://www.swtrading.net/",
           "source": "ecom_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:44:21 IST"
+          "found_at": "2026-12-17 06:48:19 IST"
         },
         {
           "email": "help@pressdemocrat.com",
@@ -287,7 +287,7 @@
           "url": "https://www.pressdemocrat.com/",
           "source": "ecom_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:44:58 IST"
+          "found_at": "2026-12-17 06:48:56 IST"
         },
         {
           "email": "ken.jaggie@pressdemocrat.com",
@@ -296,7 +296,7 @@
           "url": "https://www.pressdemocrat.com/",
           "source": "ecom_brands",
           "route": "direct",
-          "found_at": "2026-12-17 06:44:58 IST"
+          "found_at": "2026-12-17 06:48:56 IST"
         }
       ],
       "receipt_type": "lead_finder_daily"
