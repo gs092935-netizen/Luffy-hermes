@@ -309,7 +309,7 @@ const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&a
 const state = {
   tab: 'agents', agents: [], mascots: [], connectors: [], library: [], profile: {},
   providers: [], connectorFilter: 'all', libraryFilter: 'all', librarySort: 'az',
-  chatAgentId: null, sending: false
+  chatAgentId: null, sending: false, groups: []
 };
 
 async function api(path, opts) {
@@ -401,7 +401,7 @@ function renderTopActions() {
   const box = $('topActions');
   if (state.tab === 'agents') {
     box.innerHTML = '<button class="round" id="newAgentBtn" aria-label="New agent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>';
-    $('newAgentBtn').onclick = () => { haptic(); openAgentSheet(); };
+    $('newAgentBtn').onclick = () => { haptic(); openCreateChooser(); };
   } else if (state.tab === 'connectors') {
     const on = state.connectors.filter(c => c.connected).length;
     box.innerHTML = '<span class="pill-sm">' + (state.connectors.length ? on + ' Connected' : '—') + '</span>';
@@ -434,6 +434,8 @@ function isUnread(agent) {
 }
 async function loadAgents() {
   const d = await api('/api/agents').catch(() => ({ ok: false }));
+  const g = await api('/api/groups').catch(() => ({ ok: false }));
+  state.groups = (g && g.groups) || [];
   if (!d || !d.ok) { $('agentList').innerHTML = '<div class="loading">Agents load nahi hue.</div>'; return; }
   state.agents = d.agents || [];
   renderAgents();
@@ -442,7 +444,12 @@ async function loadAgents() {
 function renderAgents() {
   const box = $('agentList');
   if (!state.agents.length) { box.innerHTML = '<div class="loading">Koi agent nahi.</div>'; return; }
-  box.innerHTML = state.agents.map(a => {
+  const groupRows = (state.groups || []).map(g =>
+    '<button class="row agent-row" data-group="' + esc(g.id) + '">' +
+    '<div class="row-main"><div class="row-title">' + esc(g.name) + '</div>' +
+    '<div class="row-sub">' + g.members.map(m => esc(m.name)).join(' · ') + '</div></div>' +
+    '<div class="row-side"><div class="row-time">group</div></div></button>').join('');
+  box.innerHTML = groupRows + state.agents.map(a => {
     const unread = isUnread(a);
     return '<button class="row agent-row" data-id="' + esc(a.id) + '">' +
       mascotHtml(a) +
@@ -452,8 +459,54 @@ function renderAgents() {
       (unread ? '<span class="dot-unread"></span>' : '') + '</div></button>';
   }).join('');
   box.querySelectorAll('.agent-row').forEach(btn => {
-    btn.onclick = () => { haptic(); goDesignChat(btn.dataset.id); };
+    btn.onclick = () => { haptic(); if (btn.dataset.group) { goDesignGroup(btn.dataset.group); return; } goDesignChat(btn.dataset.id); };
   });
+}
+
+/* ---------- new: chooser + group sheet ---------- */
+function goDesignGroup(groupId) {
+  const p = new URLSearchParams();
+  if (groupId) p.set('group', groupId);
+  if (KEY) p.set('key', KEY);
+  location.href = '/app/group?' + p.toString();
+}
+
+function openCreateChooser() {
+  openSheet('Naya kya banao?', 'Agent akela kaam karta hai. Group me do ya zyada bots aapas me baat karte hain.',
+    '<button class="btn" id="pickAgent" style="width:100%;margin-bottom:10px">Naya agent</button>' +
+    '<button class="btn" id="pickGroup" style="width:100%">Naya group</button>');
+  $('pickAgent').onclick = () => { haptic(); closeSheet(); openAgentSheet(); };
+  $('pickGroup').onclick = () => { haptic(); closeSheet(); openGroupSheet(); };
+}
+
+function openGroupSheet() {
+  const picks = state.agents.map(a =>
+    '<button type="button" data-pick="' + esc(a.id) + '">' + esc(a.name) + '</button>').join('');
+  openSheet('Naya group', 'Naam do aur kam se kam do agents chuno — group me wo aapas me baat karenge.',
+    '<div class="field"><label for="groupName">Group ka naam</label><input id="groupName" placeholder="Jaise: Growth squad" maxlength="40" autocomplete="off"></div>' +
+    '<div class="field"><label>Agents (do ya zyada)</label><div class="mascot-grid" id="groupAgents">' + (picks || '<span class="mini-row">Pehle ek agent banao.</span>') + '</div></div>' +
+    '<button class="btn primary" id="groupSave" style="margin-top:16px">Group banao</button>');
+  const chosen = new Set();
+  const grid = $('groupAgents');
+  if (grid) grid.querySelectorAll('[data-pick]').forEach(b => {
+    b.onclick = () => {
+      const id = b.dataset.pick;
+      if (chosen.has(id)) { chosen.delete(id); b.classList.remove('sel'); } else { chosen.add(id); b.classList.add('sel'); }
+      haptic();
+    };
+  });
+  $('groupSave').onclick = async () => {
+    const name = $('groupName').value.trim();
+    if (!name) { toast('Group ka naam chahiye'); return; }
+    if (chosen.size < 2) { toast('Kam se kam do agent chuno'); return; }
+    $('groupSave').disabled = true;
+    const d = await api('/api/groups', { method: 'POST', body: JSON.stringify({ name: name, agent_ids: Array.from(chosen) }) }).catch(() => ({ ok: false }));
+    $('groupSave').disabled = false;
+    if (!d || !d.ok) { toast((d && d.error) || 'Group fail'); return; }
+    closeSheet(); haptic(14); toast('Group ban gaya');
+    if (d.group) { goDesignGroup(d.group.id); return; }
+    loadAgents();
+  };
 }
 
 /* ---------- new agent sheet ---------- */
