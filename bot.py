@@ -5394,6 +5394,10 @@ def group_chat(group_id: str, message: str, reply_to: Optional[Dict[str, Any]] =
                 continue
             lines.append(line)
         body = "\n".join(lines).strip()
+        # A bot that decides to stay quiet sometimes writes NO_RESPONSE under its
+        # own text; drop that line instead of showing it to the boss.
+        if "NO_RESPONSE" in body:
+            body = "\n".join(l for l in body.splitlines() if "NO_RESPONSE" not in l).strip()
         role = ("agent:" + speaker)[:20]
         if body:
             history.append({"role": role, "text": body})
