@@ -1,1 +1,0 @@
-Senior Systems & Python Engineer — clean code, AST codebase maps, Daytona testing, zero fluff.
