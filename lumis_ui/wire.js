@@ -69,6 +69,8 @@
     '.lumis-sheet .sheet-row:active{background:rgba(245,245,245,.08)}',
     '.lumis-sheet .sheet-row .em{font-size:16px;line-height:1}',
     '.lumis-flash{animation:lumis-flash .9s ease-out}',
+    /* The design resets list markers; rich replies keep their bullets. */
+    '#chat-feed ul li::marker{content:"\\2022  " !important;color:inherit !important}',
     '@keyframes lumis-flash{0%{box-shadow:0 0 0 2px rgba(255,122,26,.9)}100%{box-shadow:0 0 0 2px rgba(255,122,26,0)}}',
     '.lumis-toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;z-index:9999;background:rgba(20,22,28,.95);color:#fff;padding:10px 16px;border-radius:999px;font:500 13px/1.3 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.35);max-width:88vw;text-align:center}',
     '.lumis-modal{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:16px}',
