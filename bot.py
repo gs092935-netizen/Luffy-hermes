@@ -6542,15 +6542,44 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 out["client_api"] = [a for a in dir(client) if not a.startswith("_")][:60] if client else []
                 out["v0_api"] = [a for a in dir(client.v0) if not a.startswith("_")][:60] if client and getattr(client, "v0", None) else []
                 sandboxes = []
-                for meth in ("list", "list_sandboxes"):
-                    fn = getattr(client, meth, None) if client else None
+                v0 = getattr(client, "v0", None) if client else None
+                for holder, meth in ((v0, "list"), (client, "list"), (v0, "list_sandboxes")):
+                    fn = getattr(holder, meth, None) if holder else None
                     if callable(fn):
                         try:
                             sandboxes = list(fn() or [])
-                            out["listed_with"] = meth
+                            out["listed_with"] = f"{type(holder).__name__}.{meth}"
                             break
                         except Exception as exc:
                             out.setdefault("list_errors", []).append(f"{meth}: {redact_secrets(str(exc))[:120]}")
+                # Snapshots and volumes are what usually fill the org disk quota.
+                for label, sub in (("snapshots", "snapshot"), ("volumes", "volume")):
+                    holder = getattr(v0, sub, None) if v0 else None
+                    fn = getattr(holder, "list", None) if holder else None
+                    if callable(fn):
+                        try:
+                            items = list(fn() or [])
+                            out[label] = [
+                                {
+                                    "id": str(getattr(x, "id", "") or getattr(x, "name", "") or ""),
+                                    "name": str(getattr(x, "name", "") or ""),
+                                    "size": str(getattr(x, "size", "") or getattr(x, "disk", "") or ""),
+                                    "created": str(getattr(x, "created_at", "") or ""),
+                                }
+                                for x in items[:40]
+                            ]
+                            out[f"{label}_count"] = len(items)
+                            if clean:
+                                gone = []
+                                for x in items:
+                                    try:
+                                        x.delete()
+                                        gone.append(str(getattr(x, "id", "") or getattr(x, "name", "") or ""))
+                                    except Exception as exc:
+                                        out.setdefault("delete_errors", []).append(f"{label}: {redact_secrets(str(exc))[:80]}")
+                                out[f"{label}_deleted"] = gone
+                        except Exception as exc:
+                            out.setdefault("list_errors", []).append(f"{label}: {redact_secrets(str(exc))[:120]}")
                 rows = []
                 for sb in sandboxes:
                     info = {
