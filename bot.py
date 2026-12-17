@@ -5174,6 +5174,71 @@ def persist_chat_turn(agent_id: str, user_text: str, reply: str, meta: Optional[
         log.warning("chat persist failed for %s: %s", agent_id, redact_secrets(str(exc))[:160])
 
 
+def conv_state() -> Dict[str, Any]:
+    raw = app_setting_get("conv_state", {})
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw or "{}")
+        except Exception:
+            raw = {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def conv_mark(kind: str, conv_id: str, field: str, value: Any) -> None:
+    state = conv_state()
+    key = f"{kind}:{conv_id}"
+    row = state.get(key) if isinstance(state.get(key), dict) else {}
+    row[field] = value
+    state[key] = row
+    app_setting_set("conv_state", state)
+
+
+def conv_unread(kind: str, conv_id: str, last_ts: str) -> int:
+    """Messages that arrived after the last time this conversation was opened."""
+    mark = str((conv_state().get(f"{kind}:{conv_id}") or {}).get("last_read") or "")
+    if not mark or not last_ts:
+        return 0
+    return 1 if str(last_ts) > str(mark) else 0
+
+
+def conversations_payload() -> Dict[str, Any]:
+    """One list for the roster: agents and groups, with unread and archive flags."""
+    rows: List[Dict[str, Any]] = []
+    activity = agent_activity()
+    for agent in load_agents():
+        stats = activity.get(agent["id"]) or {}
+        state = conv_state().get("agent:" + agent["id"]) or {}
+        rows.append({
+            "kind": "agent",
+            "id": agent["id"],
+            "name": agent.get("name", agent["id"]),
+            "mascot_id": agent.get("mascot_id", ""),
+            "last_text": stats.get("last_text", ""),
+            "last_role": stats.get("last_role", ""),
+            "last_ts": stats.get("last_ts", ""),
+            "unread": conv_unread("agent", agent["id"], stats.get("last_ts", "")),
+            "archived": bool(state.get("archived")),
+        })
+    for group in load_groups():
+        msgs = group_messages(group["id"], 1)
+        last = msgs[-1] if msgs else {}
+        state = conv_state().get("group:" + group["id"]) or {}
+        members = group.get("members") or []
+        rows.append({
+            "kind": "group",
+            "id": group["id"],
+            "name": group.get("name", "Group"),
+            "mascot_id": (members[0] or {}).get("mascot_id", "") if members else "",
+            "last_text": str(last.get("text", ""))[:140],
+            "last_role": str(last.get("role", "")),
+            "last_ts": str(last.get("ts", "")),
+            "unread": conv_unread("group", group["id"], str(last.get("ts", ""))),
+            "archived": bool(state.get("archived")),
+        })
+    rows.sort(key=lambda r: str(r.get("last_ts") or ""), reverse=True)
+    return {"ok": True, "conversations": rows}
+
+
 def group_purge(group_id: str, keep_last: int) -> Dict[str, Any]:
     rows = group_messages(group_id, 400)
     keep = rows[-keep_last:] if keep_last > 0 else []
@@ -5703,6 +5768,20 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                     messages.append({"role": str(item.get("role")), "text": str(item.get("text") or ""), "ts": str(item.get("ts") or "")})
                 messages = messages[-limit:]
             payload = {"ok": True, "agent": {"id": agent["id"], "name": agent["name"], "mascot_id": agent.get("mascot_id", "")}, "messages": messages}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
+        if parsed.path == "/api/conversations":
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            payload = conversations_payload()
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -6275,6 +6354,35 @@ class LuffyHTTPHandler(BaseHTTPRequestHandler):
                 payload = group_chat(gid, text, quote) if (gid and text) else {"ok": False, "error": "group_id and message are required"}
                 status = 200 if payload.get("ok") else 400
             self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            return
+
+        if parsed.path in ("/api/read", "/api/archive"):
+            if not self._check_key(qs):
+                self.send_response(403)
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"403 Forbidden"}')
+                return
+            length = int(self.headers.get("Content-Length", "0") or "0")
+            raw_body = self.rfile.read(min(length, 8192)).decode("utf-8", errors="replace")
+            try:
+                body = json.loads(raw_body or "{}")
+            except Exception:
+                body = {}
+            kind = "group" if str(body.get("kind", "")).lower() == "group" else "agent"
+            conv_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(body.get("id", "")))[:32]
+            if not conv_id:
+                payload = {"ok": False, "error": "id is required"}
+            elif parsed.path == "/api/read":
+                conv_mark(kind, conv_id, "last_read", now_ist_str())
+                payload = {"ok": True, "id": conv_id}
+            else:
+                conv_mark(kind, conv_id, "archived", bool(body.get("archived", True)))
+                payload = {"ok": True, "id": conv_id}
+            self.send_response(200 if payload.get("ok") else 400)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
