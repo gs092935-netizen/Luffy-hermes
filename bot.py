@@ -4870,11 +4870,21 @@ def group_create(name: str, agent_ids: List[str]) -> Dict[str, Any]:
 
 
 def group_messages(group_id: str, limit: int = 40) -> List[Dict[str, str]]:
-    rows: List[Dict[str, str]] = []
-    if LUMIS_DB is not None and LUMIS_DB.enabled():
-        for r in (LUMIS_DB.agent_messages(group_id, limit) or []):
-            rows.append({"role": str(r.get("role", "")), "text": str(r.get("content", "")), "ts": str(r.get("ts", ""))})
-    return rows
+    """Group threads live in app_kv, so a group never shows up as an agent."""
+    raw = app_setting_get("group_msgs:" + group_id, [])
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw or "[]")
+        except Exception:
+            raw = []
+    rows = [r for r in raw if isinstance(r, dict)] if isinstance(raw, list) else []
+    return [{"role": str(r.get("role", "")), "text": str(r.get("text", "")), "ts": str(r.get("ts", ""))} for r in rows[-limit:]]
+
+
+def group_add_message(group_id: str, role: str, text: str) -> None:
+    rows = group_messages(group_id, 200)
+    rows.append({"role": str(role)[:20], "text": str(text), "ts": now_ist_str()})
+    app_setting_set("group_msgs:" + group_id, rows[-200:])
 
 
 def group_reply(group: Dict[str, Any], agent: Dict[str, Any], transcript: str) -> str:
@@ -4910,8 +4920,7 @@ def group_chat(group_id: str, message: str) -> Dict[str, Any]:
         return {"ok": False, "error": "This group has no agents"}
     group = {"id": raw["id"], "name": raw.get("name", "Group"), "members": [{"id": m["id"], "name": m.get("name", m["id"])} for m in members]}
     history = group_messages(group_id, 20)
-    if LUMIS_DB is not None and LUMIS_DB.enabled():
-        LUMIS_DB.add_message(group_id, "user", message)
+    group_add_message(group_id, "user", message)
     history.append({"role": "user", "text": message})
 
     def transcript() -> str:
@@ -4937,8 +4946,7 @@ def group_chat(group_id: str, message: str) -> Dict[str, Any]:
                 continue
             role = ("agent:" + str(agent.get("name", agent["id"])))[:20]
             history.append({"role": role, "text": text})
-            if LUMIS_DB is not None and LUMIS_DB.enabled():
-                LUMIS_DB.add_message(group_id, role, text)
+            group_add_message(group_id, role, text)
             replies.append({"agent_id": agent["id"], "name": str(agent.get("name", agent["id"])), "text": text})
     return {"ok": True, "replies": replies}
 
